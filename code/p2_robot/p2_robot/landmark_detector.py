@@ -1,9 +1,5 @@
-"""Detect tour stop markers with a webcam or a TurtleBot ROS camera topic."""
-
 import argparse
-
 import cv2
-
 
 STOP_NAMES = {
     0: 'Stop 1',
@@ -13,9 +9,7 @@ STOP_NAMES = {
     4: 'Stop 5',
 }
 
-
 def detect_landmarks(frame, detector):
-    """Return each marker's ID, stop name, and corners."""
     gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
     corners, ids, _ = detector.detectMarkers(gray)
     landmarks = []
@@ -37,7 +31,6 @@ def detect_landmarks(frame, detector):
 
 
 def draw_landmarks(frame, landmarks):
-    """Draw the marker borders and stop names on the image."""
     for landmark in landmarks:
         points = landmark['corners'].reshape(4, 2).astype(int)
         cv2.polylines(frame, [points], True, (0, 255, 0), 2)
@@ -85,7 +78,6 @@ def run_robot_camera(topic, detector):
 
 
 def main():
-    """Read webcam frames until q is pressed."""
     parser = argparse.ArgumentParser(description='Detect tour stop markers.')
     parser.add_argument('--camera', type=int, default=0,
                         help='Camera number, starting at 0.')
@@ -96,7 +88,6 @@ def main():
     if hasattr(cv2.aruco, 'ArucoDetector'):
         detector = cv2.aruco.ArucoDetector(dictionary)
     else:
-        # Older OpenCV releases expose detection as a module function.
         from functools import partial
         from types import SimpleNamespace
         detector = SimpleNamespace(detectMarkers=partial(cv2.aruco.detectMarkers, dictionary=dictionary))
@@ -124,7 +115,6 @@ def main():
     finally:
         camera.release()
         cv2.destroyAllWindows()
-
 
 if __name__ == '__main__':
     main()
