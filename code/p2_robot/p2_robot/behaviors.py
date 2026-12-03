@@ -92,7 +92,7 @@ class BumperHalt(Behavior):
     name = 'bumper_halt'
 
     def step(self, state):
-        if self.last_contact_time is None:
+        if state.last_contact_time is None:
             return None
         if state.now - state.last_contact_time < BUMP_HALT_TIME:
             return Command() # Send empty command to halt actions.
@@ -127,7 +127,7 @@ class SymmetricEscape(Behavior):
     name = 'symmetric_escape'
     
     def __init__(self, rng = None):
-        self.rng or random.Random() # Uses the number if given, otherwise random
+        self.rng = rng or random.Random() # Uses the number if given, otherwise random
         self.escaping = False
         self.escape_remaining = 0.0
         self.escape_direction = 1.0
@@ -168,12 +168,12 @@ class SymmetricEscape(Behavior):
         
         if self.escape_remaining <= 0.0: # End the escape
             self.escaping = False    
-            self.distance_since_turn = 0.0
+            state.distance_since_turn = 0.0
 
             return Command(message = 'escape complete')
 
         # Send the escape command
-        return Command(0.0, self.direction * ESCAPE_TURN_SPEED, message = message)
+        return Command(0.0, self.escape_direction * ESCAPE_TURN_SPEED, message = message)
 
 class AsymmetricAvoid(Behavior):
     # Prio 4: Asymmetric escape
@@ -195,7 +195,7 @@ class RandomTurn(Behavior):
     name = 'random_turn'
 
     def __init__(self, rng = None):
-        self.rng or random.Random() # Uses the number if given, otherwise random
+        self.rng = rng or random.Random() # Uses the number if given, otherwise random
         self.random_turning = False
         self.random_turn_remaining = 0.0
         self.random_turn_direction = 1.0
@@ -211,18 +211,18 @@ class RandomTurn(Behavior):
             else:
                 self.random_turn_direction = -1.0
             self.random_turning = True      
-            self.distance_since_turn = 0.0
+            state.distance_since_turn = 0.0
 
         # Decrement the turn by how far it should have moved
         self.random_turn_remaining -= RANDOM_TURN_SPEED * TICK_DT
         
-        if self.andom_turn_remaining <= 0.0: # End the turn
+        if self.random_turn_remaining <= 0.0: # End the turn
             self.random_turning = False    
 
             return Command()
 
         # Send the escape command
-        return Command(0.0, self.direction * RANDOM_TURN_SPEED)
+        return Command(0.0, self.random_turn_direction * RANDOM_TURN_SPEED)
 
     
 class DriveForward(Behavior):
@@ -230,7 +230,7 @@ class DriveForward(Behavior):
     name = 'drive_forward'
 
     def step(self, state):
-        return Command(DRIVE_SPEED, 0.0, drive = True)
+        return Command(DRIVE_SPEED, 0.0, driving = True)
 
 def default_behaviors(rng = None):
     # The priority list of the behaviors

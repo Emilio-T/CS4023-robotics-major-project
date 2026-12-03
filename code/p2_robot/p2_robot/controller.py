@@ -41,14 +41,6 @@ class RobotController(Node):
         self.last_x = None    
         self.last_y = None
 
-        #Timing
-        self.last_time = self.get_clock().now()
-
-        # Keyboard states
-        self.teleop_twist = None
-        self.last_teleop_time = None
-        self.TELEOP_TIMEOUT = 0.5
-
         # Mapping
         self.last_turn_time = None
         self.mapper = OccupancyGridMapper()
@@ -144,24 +136,15 @@ class RobotController(Node):
 
         self.state.driving = cmd.driving
         self.publish_cmd(cmd.linear, cmd.angular)
+        self.log_decision(chosen, cmd)
 
     def log_decision(self, chosen, cmd):
         # Log if the active behavior changes or the behavior has a message
         name = chosen.name if chosen is not None else 'none'
-        if name != self.active_behavior or cmd_message:
+        if name != self.active_behavior or cmd.message:
             text = f'[{name}] {cmd.message}'.rstrip()
             self.get_logger().info(text)
         self.active_behavior = name
-
-    #Time
-    def update_time(self):
-        now = self.get_clock().now()
-
-        dt = (now - self.last_time).nanoseconds / 1e9
-
-        self.last_time = now        
-  
-        return dt
 
     def publish_map(self):
         """Publish the occupancy grid on /map."""
