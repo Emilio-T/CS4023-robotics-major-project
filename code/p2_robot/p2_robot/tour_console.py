@@ -24,6 +24,7 @@ class TourRobot(BasicNavigator):
         self.last_scan = 0.0
         self.pose_stamp = 0
         self.good_poses = 0
+        self.pose_count = 0
         self.my_clients = {}
         self.create_subscription(LaserScan, '/scan', self.read_scan, qos_profile_sensor_data)
         self.create_subscription(PoseWithCovarianceStamped, '/amcl_pose', self.read_pose,
@@ -67,6 +68,7 @@ class TourRobot(BasicNavigator):
         if msg.header.frame_id != 'map' or stamp <= self.pose_stamp:
             return
         self.pose_stamp = stamp
+        self.pose_count += 1
 
         # AMCL reports variance in x, y and heading. Count consecutive good readings.
         variance = msg.pose.covariance
@@ -78,13 +80,17 @@ class TourRobot(BasicNavigator):
 
     def update_pose(self):
         # AMCL may need a new scan update when the robot is standing still.
-        start = self.get_clock().now().nanoseconds
+        # Count poses instead of comparing timestamps, because the robot's clock
+        # and this computer's clock are not always in sync.
+        for i in range(10):
+            rclpy.spin_once(self, timeout_sec=0.0)
+        start = self.pose_count
         for attempt in range(3):
             self.call_service('/request_nomotion_update')
-            deadline = time.monotonic() + 2
+            deadline = time.monotonic() + 10
             while time.monotonic() < deadline:
                 rclpy.spin_once(self, timeout_sec=0.1)
-                if self.pose_stamp > start:
+                if self.pose_count > start:
                     return
         raise RuntimeError('No fresh AMCL pose. Check the lidar and localization launch.')
 
