@@ -13,12 +13,16 @@ setup(
             ['resource/' + package_name]),
         ('share/' + package_name, ['package.xml']),
         (os.path.join('share', package_name, 'launch'), glob('launch/*.py')),
+        (os.path.join('share', package_name, 'maps'),
+            ['maps/repfB4_map.yaml', 'maps/repfB4_map.pgm']),
+        (os.path.join('share', package_name, 'config'), ['config/tour_stops.yaml']),
     ],
     install_requires=['setuptools'],
     zip_safe=True,
     entry_points={
         'console_scripts': [
             'controller = p2_robot.controller:main',
+            'tour_console = p2_robot.tour_console:main',
         ],
     },
 )
