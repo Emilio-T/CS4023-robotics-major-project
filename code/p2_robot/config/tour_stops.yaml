@@ -1,0 +1,32 @@
+frame_id: map
+stops:
+  - name: "Front doors"
+    aruco_id: 0
+    pose:
+      position: {x: -4.371, y: -11.032, z: 0.0}
+      orientation: {x: 0.0, y: 0.0, z: -0.89710034, w: 0.44182686}
+    presentation_text: "Front entrance to REPF B4"
+  - name: "Island next to door"
+    aruco_id: 1
+    pose:
+      position: {x: -5.310, y: -8.298, z: 0.0}
+      orientation: {x: 0.0, y: 0.0, z: -0.88890124, w: 0.45809889}
+    presentation_text: "Table next to front door."
+  - name: "End of long hallway"
+    aruco_id: 2
+    pose:
+      position: {x: -9.338, y: -0.519, z: 0.0}
+      orientation: {x: 0.0, y: 0.0, z: 0.97740298, w: 0.21138450}
+    presentation_text: "The end of the hallway. Past all the lockers"
+  - name: "Pillar next to long hallway"
+    aruco_id: 3
+    pose:
+      position: {x: -2.730, y: -2.314, z: 0.0}
+      orientation: {x: 0.0, y: 0.0, z: 0.97500608, w: 0.22217818}
+    presentation_text: "Big concrete pillar nearest to the door. Next to the other concrete pillar"
+  - name: "Back door"
+    aruco_id: 4
+    pose:
+      position: {x: 2.771, y: -0.440, z: 0.0}
+      orientation: {x: 0.0, y: 0.0, z: -0.26554770, w: 0.96409772}
+    presentation_text: "Mysterious back door next to the white board. No one knows where this leads"

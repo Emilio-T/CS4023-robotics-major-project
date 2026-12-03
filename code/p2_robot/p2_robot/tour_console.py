@@ -1,0 +1,192 @@
+# Testing to see if the robot can navigate to a specified stop. 
+# Still need to adjust behaviors and make a UI. This is just to make sure the dang thing works
+
+import math
+from pathlib import Path
+import signal
+import subprocess
+import time
+
+import rclpy
+import yaml
+from ament_index_python.packages import get_package_share_directory
+from geometry_msgs.msg import PoseStamped, PoseWithCovarianceStamped
+from nav2_simple_commander.robot_navigator import BasicNavigator, TaskResult
+from rclpy.qos import qos_profile_sensor_data
+from sensor_msgs.msg import LaserScan
+
+
+def wait_until_active(name):
+    """Wait for a ROS node to finish starting."""
+    for attempt in range(30):
+        state = subprocess.run(['ros2', 'lifecycle', 'get', name], capture_output=True,
+                               text=True, timeout=5)
+        if state.stdout.strip() == 'active [3]':
+            return
+        time.sleep(1)
+    raise RuntimeError(f'{name} inactive. Check the launch logs.')
+
+
+def call_service(name):
+    subprocess.run(['ros2', 'service', 'call', name, 'std_srvs/srv/Empty', '{}'],
+                   check=True, timeout=10, stdout=subprocess.DEVNULL)
+
+
+class TourRobot(BasicNavigator):
+    def __init__(self):
+        super().__init__(node_name='tour_console')
+        self.last_scan = 0.0
+        self.pose_stamp = 0
+        self.good_poses = 0
+        self.create_subscription(LaserScan, '/scan', self.read_scan, qos_profile_sensor_data)
+        self.create_subscription(PoseWithCovarianceStamped, '/amcl_pose', self.read_pose,
+                                 qos_profile_sensor_data)
+
+    def read_scan(self, scan):
+        if scan.ranges:
+            self.last_scan = time.monotonic()
+
+    def read_pose(self, msg):
+        stamp = msg.header.stamp.sec * 1_000_000_000 + msg.header.stamp.nanosec
+        if msg.header.frame_id != 'map' or stamp <= self.pose_stamp:
+            return
+        self.pose_stamp = stamp
+
+        # AMCL reports variance in x, y and heading. Count consecutive good readings.
+        variance = msg.pose.covariance
+        if (0 <= variance[0] <= 0.25**2 and 0 <= variance[7] <= 0.25**2
+                and 0 <= variance[35] <= math.radians(15)**2):
+            self.good_poses += 1
+        else:
+            self.good_poses = 0
+
+    def update_pose(self):
+        # AMCL may need a new scan update when the robot is standing still.
+        start = self.get_clock().now().nanoseconds
+        for attempt in range(3):
+            call_service('/request_nomotion_update')
+            deadline = time.monotonic() + 2
+            while time.monotonic() < deadline:
+                rclpy.spin_once(self, timeout_sec=0.1)
+                if self.pose_stamp > start:
+                    return
+        raise RuntimeError('No fresh AMCL pose. Check the lidar and localization launch.')
+
+    def wait_for_motion(self, accepted, seconds):
+        if not accepted:
+            return False
+        deadline = time.monotonic() + seconds
+        while not self.isTaskComplete():
+            if time.monotonic() > deadline or time.monotonic() - self.last_scan > 2:
+                self.cancelTask()
+                raise RuntimeError('Motion timed out or lidar stopped updating.')
+        return self.getResult() == TaskResult.SUCCEEDED
+
+    def localize(self):
+        print('Turning to localize...')
+        if not self.wait_for_motion(self.spin(math.pi, 40), 45):
+            raise RuntimeError('Localization turn failed.')
+        self.update_pose()
+        if self.good_poses >= 3:
+            return
+
+        print('Still uncertain. Moving forward a little and turning again...')
+        if not self.wait_for_motion(self.driveOnHeading(0.30, 0.08, 10), 15):
+            raise RuntimeError('Could not complete the short forward drive.')
+        if not self.wait_for_motion(self.spin(2 * math.pi, 40), 45):
+            raise RuntimeError('Second localization turn failed.')
+        self.update_pose()
+        if self.good_poses < 3:
+            raise RuntimeError('Still unsure of the location. Ending the session.')
+
+    def visit(self, stop, frame):
+        self.update_pose()
+        if self.good_poses < 3:
+            raise RuntimeError('Localization is uncertain. No goal was sent.')
+
+        point = stop['pose']['position']
+        facing = stop['pose']['orientation']
+        goal = PoseStamped()
+        goal.header.frame_id = frame
+        goal.header.stamp = self.get_clock().now().to_msg()
+        goal.pose.position.x = point['x']
+        goal.pose.position.y = point['y']
+        goal.pose.position.z = point['z']
+        goal.pose.orientation.x = facing['x']
+        goal.pose.orientation.y = facing['y']
+        goal.pose.orientation.z = facing['z']
+        goal.pose.orientation.w = facing['w']
+        print(f"Going to {stop['name']}...")
+        if self.wait_for_motion(self.goToPose(goal), 240):
+            print(f"Reached {stop['name']}.")
+        else:
+            print('Nav2 could not reach that stop.')
+
+
+def show_menu(robot, config):
+    stops = config['stops']
+    while True:
+        for number, stop in enumerate(stops, start=1):
+            print(f"{number}. {stop['name']}")
+        choice = input('Pick a stop, or q to quit: ').strip().lower()
+        if choice == 'q':
+            return
+        try:
+            number = int(choice)
+        except ValueError:
+            print('Enter a stop number.')
+            continue
+        if 1 <= number <= len(stops):
+            robot.visit(stops[number - 1], config['frame_id'])
+        else:
+            print('That stop does not exist.')
+
+
+def start_launch(package, filename, log):
+    return subprocess.Popen(['ros2', 'launch', package, filename], stdin=subprocess.DEVNULL,
+                            stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+
+
+def main():
+    folder = Path(get_package_share_directory('p2_robot'))
+    with (folder / 'config' / 'tour_stops.yaml').open() as file:
+        config = yaml.safe_load(file)
+
+    rclpy.init()
+    robot = TourRobot()
+    launches = []
+    log_dir = Path.home() / '.ros' / 'log'
+    log_dir.mkdir(parents=True, exist_ok=True)
+    log_path = log_dir / f'tour-console-{time.time_ns()}.log'
+    print(f'Launch output: {log_path}')
+    with log_path.open('w') as log:
+        try:
+            print('Loading the B4 map and opening RViz...')
+            launches.append(start_launch('p2_robot', 'tour_localization.launch.py', log))
+            launches.append(start_launch('turtlebot4_viz', 'view_navigation.launch.py', log))
+            wait_until_active('/map_server')
+            wait_until_active('/amcl')
+            call_service('/reinitialize_global_localization')
+            robot.update_pose()
+
+            print('Starting Nav2...')
+            launches.append(start_launch('turtlebot4_navigation', 'nav2.launch.py', log))
+            wait_until_active('/bt_navigator')
+            wait_until_active('/behavior_server')
+            robot.update_pose()
+            robot.localize()
+            show_menu(robot, config)
+        except (EOFError, KeyboardInterrupt):
+            print('Closing tour console.')
+        except (RuntimeError, subprocess.SubprocessError) as error:
+            print(error)
+            return 1
+        finally:
+            for launch in reversed(launches):
+                if launch.poll() is None:
+                    launch.send_signal(signal.SIGINT)
+            for launch in launches:
+                launch.wait()
+            robot.destroy_node()
+            rclpy.try_shutdown()
+    return 0
