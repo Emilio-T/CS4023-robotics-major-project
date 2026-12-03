@@ -92,7 +92,7 @@ class BumperHalt(Behavior):
     name = 'bumper_halt'
 
     def step(self, state):
-        if self.state.last_contact_time is None:
+        if state.last_contact_time is None:
             return None
         if state.now - state.last_contact_time < BUMP_HALT_TIME:
             return Command() # Send empty command to halt actions.
