@@ -11,25 +11,11 @@ import rclpy
 import yaml
 from ament_index_python.packages import get_package_share_directory
 from geometry_msgs.msg import PoseStamped, PoseWithCovarianceStamped
+from lifecycle_msgs.srv import GetState
 from nav2_simple_commander.robot_navigator import BasicNavigator, TaskResult
 from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import LaserScan
-
-
-def wait_until_active(name):
-    """Wait for a ROS node to finish starting."""
-    for attempt in range(30):
-        state = subprocess.run(['ros2', 'lifecycle', 'get', name], capture_output=True,
-                               text=True, timeout=5)
-        if state.stdout.strip() == 'active [3]':
-            return
-        time.sleep(1)
-    raise RuntimeError(f'{name} inactive. Check the launch logs.')
-
-
-def call_service(name):
-    subprocess.run(['ros2', 'service', 'call', name, 'std_srvs/srv/Empty', '{}'],
-                   check=True, timeout=10, stdout=subprocess.DEVNULL)
+from std_srvs.srv import Empty
 
 
 class TourRobot(BasicNavigator):
@@ -38,9 +24,39 @@ class TourRobot(BasicNavigator):
         self.last_scan = 0.0
         self.pose_stamp = 0
         self.good_poses = 0
+        self.my_clients = {}
         self.create_subscription(LaserScan, '/scan', self.read_scan, qos_profile_sensor_data)
         self.create_subscription(PoseWithCovarianceStamped, '/amcl_pose', self.read_pose,
                                  qos_profile_sensor_data)
+
+    def get_client(self, srv_type, name):
+        # Reuse one client per service so we don't keep making new ones.
+        if name not in self.my_clients:
+            self.my_clients[name] = self.create_client(srv_type, name)
+        return self.my_clients[name]
+
+    def wait_until_active(self, name, seconds=120):
+        """Wait for a ROS node to finish starting."""
+        client = self.get_client(GetState, name + '/get_state')
+        deadline = time.monotonic() + seconds
+        while time.monotonic() < deadline:
+            if client.wait_for_service(timeout_sec=1.0):
+                future = client.call_async(GetState.Request())
+                rclpy.spin_until_future_complete(self, future, timeout_sec=5.0)
+                result = future.result()
+                if result is not None and result.current_state.label == 'active':
+                    return
+            rclpy.spin_once(self, timeout_sec=1.0)
+        raise RuntimeError(f'{name} inactive. Check the launch logs.')
+
+    def call_service(self, name):
+        client = self.get_client(Empty, name)
+        if not client.wait_for_service(timeout_sec=30.0):
+            raise RuntimeError(f'{name} is not available.')
+        future = client.call_async(Empty.Request())
+        rclpy.spin_until_future_complete(self, future, timeout_sec=30.0)
+        if not future.done():
+            raise RuntimeError(f'{name} did not respond.')
 
     def read_scan(self, scan):
         if scan.ranges:
@@ -64,7 +80,7 @@ class TourRobot(BasicNavigator):
         # AMCL may need a new scan update when the robot is standing still.
         start = self.get_clock().now().nanoseconds
         for attempt in range(3):
-            call_service('/request_nomotion_update')
+            self.call_service('/request_nomotion_update')
             deadline = time.monotonic() + 2
             while time.monotonic() < deadline:
                 rclpy.spin_once(self, timeout_sec=0.1)
@@ -164,15 +180,15 @@ def main():
             print('Loading the B4 map and opening RViz...')
             launches.append(start_launch('p2_robot', 'tour_localization.launch.py', log))
             launches.append(start_launch('turtlebot4_viz', 'view_navigation.launch.py', log))
-            wait_until_active('/map_server')
-            wait_until_active('/amcl')
-            call_service('/reinitialize_global_localization')
+            robot.wait_until_active('/map_server')
+            robot.wait_until_active('/amcl')
+            robot.call_service('/reinitialize_global_localization')
             robot.update_pose()
 
             print('Starting Nav2...')
             launches.append(start_launch('turtlebot4_navigation', 'nav2.launch.py', log))
-            wait_until_active('/bt_navigator')
-            wait_until_active('/behavior_server')
+            robot.wait_until_active('/bt_navigator')
+            robot.wait_until_active('/behavior_server')
             robot.update_pose()
             robot.localize()
             show_menu(robot, config)
