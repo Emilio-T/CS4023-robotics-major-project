@@ -25,6 +25,7 @@ class TourRobot(BasicNavigator):
         self.pose_stamp = 0
         self.good_poses = 0
         self.pose_count = 0
+        self.last_std = (0.0, 0.0, 0.0)
         self.my_clients = {}
         self.create_subscription(LaserScan, '/scan', self.read_scan, qos_profile_sensor_data)
         self.create_subscription(PoseWithCovarianceStamped, '/amcl_pose', self.read_pose,
@@ -72,6 +73,9 @@ class TourRobot(BasicNavigator):
 
         # AMCL reports variance in x, y and heading. Count consecutive good readings.
         variance = msg.pose.covariance
+        self.last_std = (math.sqrt(max(0.0, variance[0])),
+                         math.sqrt(max(0.0, variance[7])),
+                         math.degrees(math.sqrt(max(0.0, variance[35]))))
         if (0 <= variance[0] <= 0.25**2 and 0 <= variance[7] <= 0.25**2
                 and 0 <= variance[35] <= math.radians(15)**2):
             self.good_poses += 1
@@ -104,12 +108,23 @@ class TourRobot(BasicNavigator):
                 raise RuntimeError('Motion timed out or lidar stopped updating.')
         return self.getResult() == TaskResult.SUCCEEDED
 
+    def pose_is_good(self, tries=5):
+        # One reading is not enough for 3 good in a row, so ask AMCL a few times
+        # while the robot is standing still.
+        for attempt in range(tries):
+            self.update_pose()
+            x_std, y_std, yaw_std = self.last_std
+            print(f'  AMCL spread: x {x_std:.2f} m, y {y_std:.2f} m, heading {yaw_std:.1f} deg'
+                  f' ({self.good_poses} good in a row)')
+            if self.good_poses >= 3:
+                return True
+        return False
+
     def localize(self):
         print('Turning to localize...')
         if not self.wait_for_motion(self.spin(math.pi, 40), 45):
             raise RuntimeError('Localization turn failed.')
-        self.update_pose()
-        if self.good_poses >= 3:
+        if self.pose_is_good():
             return
 
         print('Still uncertain. Moving forward a little and turning again...')
@@ -117,13 +132,11 @@ class TourRobot(BasicNavigator):
             raise RuntimeError('Could not complete the short forward drive.')
         if not self.wait_for_motion(self.spin(2 * math.pi, 40), 45):
             raise RuntimeError('Second localization turn failed.')
-        self.update_pose()
-        if self.good_poses < 3:
+        if not self.pose_is_good():
             raise RuntimeError('Still unsure of the location. Ending the session.')
 
     def visit(self, stop, frame):
-        self.update_pose()
-        if self.good_poses < 3:
+        if not self.pose_is_good():
             raise RuntimeError('Localization is uncertain. No goal was sent.')
 
         point = stop['pose']['position']
