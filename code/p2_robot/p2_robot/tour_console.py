@@ -5,8 +5,11 @@ import math
 from pathlib import Path
 import signal
 import subprocess
+import sys
 import time
 
+import cv2
+import numpy as np
 import rclpy
 import yaml
 from ament_index_python.packages import get_package_share_directory
@@ -14,13 +17,39 @@ from geometry_msgs.msg import PoseStamped, PoseWithCovarianceStamped
 from lifecycle_msgs.srv import GetState
 from nav2_simple_commander.robot_navigator import BasicNavigator, TaskResult
 from rclpy.qos import qos_profile_sensor_data
-from sensor_msgs.msg import LaserScan
+from rclpy.time import Time
+from sensor_msgs.msg import CameraInfo, CompressedImage, LaserScan
 from std_srvs.srv import Empty
+from tf2_ros import Buffer, TransformException, TransformListener
+
+from p2_robot import tags
+
+# OAK-D camera topics
+IMAGE_TOPIC = '/oakd/rgb/preview/image_raw/compressed'
+CAMERA_INFO_TOPIC = '/oakd/rgb/preview/camera_info'
+# Ignore tags farther than this.
+MAX_TAG_DISTANCE = 3.0
 
 
 class TourRobot(BasicNavigator):
-    def __init__(self):
+    def __init__(self, config):
         super().__init__(node_name='tour_console')
+        self.marker_size = config['marker_size']
+        self.tag_poses = config.get('tags') or {}
+        self.robot_pose = None
+        self.detector = tags.make_detector()
+        self.camera_matrix = None
+        self.distortion = None
+        self.camera_size = None
+        self.looking = False
+        self.sightings = []
+        self.tf_buffer = Buffer()
+        self.tf_listener = TransformListener(self.tf_buffer, self)
+        self.pose_pub = self.create_publisher(PoseWithCovarianceStamped, '/initialpose', 10)
+        self.create_subscription(CameraInfo, CAMERA_INFO_TOPIC, self.read_camera_info,
+                                 qos_profile_sensor_data)
+        self.create_subscription(CompressedImage, IMAGE_TOPIC, self.read_image,
+                                 qos_profile_sensor_data)
         self.last_scan = 0.0
         self.pose_stamp = 0
         self.good_poses = 0
@@ -70,6 +99,9 @@ class TourRobot(BasicNavigator):
             return
         self.pose_stamp = stamp
         self.pose_count += 1
+        spot = msg.pose.pose
+        self.robot_pose = (spot.position.x, spot.position.y,
+                           2 * math.atan2(spot.orientation.z, spot.orientation.w))
 
         # AMCL reports variance in x, y and heading. Count consecutive good readings.
         variance = msg.pose.covariance
@@ -84,8 +116,6 @@ class TourRobot(BasicNavigator):
 
     def update_pose(self):
         # AMCL may need a new scan update when the robot is standing still.
-        # Count poses instead of comparing timestamps, because the robot's clock
-        # and this computer's clock are not always in sync.
         for i in range(10):
             rclpy.spin_once(self, timeout_sec=0.0)
         start = self.pose_count
@@ -120,20 +150,122 @@ class TourRobot(BasicNavigator):
                 return True
         return False
 
-    def localize(self):
-        print('Turning to localize...')
-        if not self.wait_for_motion(self.spin(math.pi, 40), 45):
-            raise RuntimeError('Localization turn failed.')
-        if self.pose_is_good():
+    def read_camera_info(self, msg):
+        self.camera_matrix = np.array(msg.k, dtype=np.float64).reshape(3, 3)
+        self.distortion = np.array(msg.d, dtype=np.float64)
+        self.camera_size = (msg.width, msg.height)
+
+    def read_image(self, msg):
+        if not self.looking or self.camera_matrix is None:
+            return
+        frame = cv2.imdecode(np.frombuffer(msg.data, dtype=np.uint8), cv2.IMREAD_COLOR)
+        if frame is None:
             return
 
-        print('Still uncertain. Moving forward a little and turning again...')
-        if not self.wait_for_motion(self.driveOnHeading(0.30, 0.08, 10), 15):
-            raise RuntimeError('Could not complete the short forward drive.')
-        if not self.wait_for_motion(self.spin(2 * math.pi, 40), 45):
-            raise RuntimeError('Second localization turn failed.')
-        if not self.pose_is_good():
-            raise RuntimeError('Still unsure of the location. Ending the session.')
+        # If the picture is a different size than camera_info says, scale the camera numbers.
+        camera_matrix = self.camera_matrix.copy()
+        height, width = frame.shape[:2]
+        if self.camera_size[0] > 0 and self.camera_size[1] > 0:
+            camera_matrix[0, :] *= width / self.camera_size[0]
+            camera_matrix[1, :] *= height / self.camera_size[1]
+
+        found = tags.find_tags(frame, self.detector, camera_matrix, self.distortion,
+                               self.marker_size)
+        for tag_id, position, facing in found:
+            self.sightings.append({'id': tag_id, 'position': position, 'facing': facing,
+                                   'frame': msg.header.frame_id, 'stamp': msg.header.stamp})
+
+    def look_for_tag(self, known_only=True, seconds=3.0):
+        """Watch the camera for a few seconds. Return the tag seen the most, averaged."""
+        # Wait for camera_info, and give the camera a moment to settle after moving.
+        deadline = time.monotonic() + 10
+        settle = time.monotonic() + 0.5
+        while self.camera_matrix is None or time.monotonic() < settle:
+            if time.monotonic() > deadline:
+                raise RuntimeError(f'No camera info on {CAMERA_INFO_TOPIC}. Is the OAK-D running?')
+            rclpy.spin_once(self, timeout_sec=0.05)
+
+        self.sightings = []
+        self.looking = True
+        deadline = time.monotonic() + seconds
+        while time.monotonic() < deadline:
+            rclpy.spin_once(self, timeout_sec=0.05)
+        self.looking = False
+
+        # Group what we saw by tag id, in the robot's base_link frame.
+        seen = {}
+        unknown = set()
+        for sighting in self.sightings:
+            tag_id = sighting['id']
+            if known_only and tag_id not in self.tag_poses:
+                unknown.add(tag_id)
+                continue
+            try:
+                transform = self.tf_buffer.lookup_transform('base_link', sighting['frame'], Time())
+            except TransformException as error:
+                print(f'  Could not get the camera position on the robot: {error}')
+                return None
+            tag_base = tags.to_base(sighting['position'], sighting['facing'], transform)
+            if math.hypot(tag_base[0], tag_base[1]) > MAX_TAG_DISTANCE:
+                continue
+            if tag_id not in seen:
+                seen[tag_id] = []
+            seen[tag_id].append((tag_base, sighting['stamp']))
+        for tag_id in sorted(unknown):
+            print(f'  Saw tag {tag_id}, but it is not in the tags section of tour_stops.yaml.')
+
+        # Pick the tag we saw the most times. Need at least 3.
+        best_id = None
+        for tag_id in seen:
+            if len(seen[tag_id]) >= 3:
+                if best_id is None or len(seen[tag_id]) > len(seen[best_id]):
+                    best_id = tag_id
+        if best_id is None:
+            return None
+
+        poses = []
+        for tag_base, stamp in seen[best_id]:
+            poses.append(tag_base)
+        return {'id': best_id, 'base': tags.average(poses), 'stamp': seen[best_id][-1][1]}
+
+    def set_pose_from_tag(self, tag):
+        spot = self.tag_poses[tag['id']]
+        x, y, yaw = tags.robot_pose_from_tag((spot['x'], spot['y'], spot['yaw']), tag['base'])
+        distance = math.hypot(tag['base'][0], tag['base'][1])
+        print(f"  Saw tag {tag['id']} {distance:.2f} m away. Robot is at x {x:.2f}, y {y:.2f},"
+              f' heading {math.degrees(yaw):.0f} deg.')
+
+        msg = PoseWithCovarianceStamped()
+        msg.header.frame_id = 'map'
+        msg.header.stamp = tag['stamp']
+        msg.pose.pose.position.x = x
+        msg.pose.pose.position.y = y
+        msg.pose.pose.orientation.z = math.sin(yaw / 2)
+        msg.pose.pose.orientation.w = math.cos(yaw / 2)
+        msg.pose.covariance[0] = 0.15 ** 2
+        msg.pose.covariance[7] = 0.15 ** 2
+        msg.pose.covariance[35] = math.radians(10) ** 2
+        self.pose_pub.publish(msg)
+
+    def localize(self):
+        if not self.tag_poses:
+            raise RuntimeError('No tag poses in tour_stops.yaml. '
+                               'Run "ros2 run p2_robot tour_console record" first.')
+        # Look, turn 45 degrees, look again
+        for turn in range(9):
+            print('Looking for a tag...')
+            tag = self.look_for_tag()
+            if tag is not None:
+                self.set_pose_from_tag(tag)
+                if self.pose_is_good():
+                    print('Localized.')
+                    return
+                print('  AMCL did not settle on that pose. Trying again...')
+            if turn < 8:
+                print('Turning a little...')
+                if not self.wait_for_motion(self.spin(math.pi / 4, 15), 20):
+                    raise RuntimeError('Localization turn failed.')
+        raise RuntimeError('Could not localize from a tag after a full turn. Ending the session.')
 
     def visit(self, stop, frame):
         if not self.pose_is_good():
@@ -177,6 +309,38 @@ def show_menu(robot, config):
             print('That stop does not exist.')
 
 
+def record_tags(robot):
+    print('Record mode: saves where each tag is on the map.')
+    print('AMCL needs a good pose first. For this one-time setup, use 2D Pose Estimate in RViz')
+    print('or drive around with the keyboard until AMCL settles.')
+    found = {}
+    while True:
+        choice = input('Point the camera at a tag about 1 m away and press Enter (q to finish): ')
+        if choice.strip().lower() == 'q':
+            break
+        try:
+            good = robot.pose_is_good()
+        except RuntimeError:
+            good = False
+        if not good:
+            print('AMCL is not sure where the robot is yet. Fix that and try again.')
+            continue
+        tag = robot.look_for_tag(known_only=False)
+        if tag is None:
+            print('No tag seen. Move closer or face it more directly and try again.')
+            continue
+        x, y, yaw = tags.tag_map_pose(robot.robot_pose, tag['base'])
+        found[tag['id']] = (x, y, yaw)
+        print(f"  Tag {tag['id']}: x {x:.3f}, y {y:.3f}, yaw {yaw:.3f}")
+
+    if found:
+        print('\nPaste this into config/tour_stops.yaml in place of the tags line:')
+        print('tags:')
+        for tag_id in sorted(found):
+            x, y, yaw = found[tag_id]
+            print(f'  {tag_id}: {{x: {x:.3f}, y: {y:.3f}, yaw: {yaw:.3f}}}')
+
+
 def start_launch(package, filename, log):
     return subprocess.Popen(['ros2', 'launch', package, filename], stdin=subprocess.DEVNULL,
                             stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
@@ -186,9 +350,13 @@ def main():
     folder = Path(get_package_share_directory('p2_robot'))
     with (folder / 'config' / 'tour_stops.yaml').open() as file:
         config = yaml.safe_load(file)
+    if not config.get('marker_size'):
+        print('Set marker_size in config/tour_stops.yaml (black square edge, in meters).')
+        return 1
+    record = len(sys.argv) > 1 and sys.argv[1] == 'record'
 
     rclpy.init()
-    robot = TourRobot()
+    robot = TourRobot(config)
     launches = []
     log_dir = Path.home() / '.ros' / 'log'
     log_dir.mkdir(parents=True, exist_ok=True)
@@ -201,6 +369,11 @@ def main():
             launches.append(start_launch('turtlebot4_viz', 'view_navigation.launch.py', log))
             robot.wait_until_active('/map_server')
             robot.wait_until_active('/amcl')
+            if record:
+                record_tags(robot)
+                return 0
+            # Nav2 needs a map frame to start, so give AMCL a rough start for now.
+            # The tags fix the pose once Nav2 is up.
             robot.call_service('/reinitialize_global_localization')
             robot.update_pose()
 
