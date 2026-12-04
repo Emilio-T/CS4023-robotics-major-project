@@ -341,8 +341,11 @@ def record_tags(robot):
             print(f'  {tag_id}: {{x: {x:.3f}, y: {y:.3f}, yaw: {yaw:.3f}}}')
 
 
-def start_launch(package, filename, log):
-    return subprocess.Popen(['ros2', 'launch', package, filename], stdin=subprocess.DEVNULL,
+def start_launch(package, filename, log, args=None):
+    command = ['ros2', 'launch', package, filename]
+    if args:
+        command += args
+    return subprocess.Popen(command, stdin=subprocess.DEVNULL,
                             stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
 
 
@@ -378,7 +381,10 @@ def main():
             robot.update_pose()
 
             print('Starting Nav2...')
-            launches.append(start_launch('turtlebot4_navigation', 'nav2.launch.py', log))
+            # Our own Nav2 settings: no driving backwards, turn in place instead.
+            nav2_params = folder / 'config' / 'nav2.yaml'
+            launches.append(start_launch('turtlebot4_navigation', 'nav2.launch.py', log,
+                                         [f'params_file:={nav2_params}']))
             robot.wait_until_active('/bt_navigator')
             robot.wait_until_active('/behavior_server')
             robot.update_pose()
