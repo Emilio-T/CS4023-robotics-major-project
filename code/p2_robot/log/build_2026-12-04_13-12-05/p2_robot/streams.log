@@ -1,0 +1,17 @@
+[4.023s] Invoking command in '/mnt/c/Users/zpgma/Documents/GitHub/Robotics_Major/CS4023-robotics-major-project/code/p2_robot/build/p2_robot': PYTHONPATH=/mnt/c/Users/zpgma/Documents/GitHub/Robotics_Major/CS4023-robotics-major-project/code/p2_robot/build/p2_robot/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/mnt/c/Users/zpgma/Documents/GitHub/Robotics_Major/CS4023-robotics-major-project/code/p2_robot/install/p2_robot/lib/python3.12/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py develop --editable --build-directory /mnt/c/Users/zpgma/Documents/GitHub/Robotics_Major/CS4023-robotics-major-project/code/p2_robot/build/p2_robot/build --no-deps symlink_data
+[4.906s] running develop
+[5.401s] running egg_info
+[5.429s] writing p2_robot.egg-info/PKG-INFO
+[5.433s] writing dependency_links to p2_robot.egg-info/dependency_links.txt
+[5.437s] writing entry points to p2_robot.egg-info/entry_points.txt
+[5.446s] writing requirements to p2_robot.egg-info/requires.txt
+[5.448s] writing top-level names to p2_robot.egg-info/top_level.txt
+[5.552s] reading manifest file 'p2_robot.egg-info/SOURCES.txt'
+[5.641s] writing manifest file 'p2_robot.egg-info/SOURCES.txt'
+[5.668s] running build_ext
+[5.677s] Creating /mnt/c/Users/zpgma/Documents/GitHub/Robotics_Major/CS4023-robotics-major-project/code/p2_robot/install/p2_robot/lib/python3.12/site-packages/p2-robot.egg-link (link to .)
+[5.691s] Installing controller script to /mnt/c/Users/zpgma/Documents/GitHub/Robotics_Major/CS4023-robotics-major-project/code/p2_robot/install/p2_robot/lib/p2_robot
+[5.710s] 
+[5.712s] Installed /mnt/c/Users/zpgma/Documents/GitHub/Robotics_Major/CS4023-robotics-major-project/code/p2_robot/build/p2_robot
+[5.713s] running symlink_data
+[5.875s] Invoked command in '/mnt/c/Users/zpgma/Documents/GitHub/Robotics_Major/CS4023-robotics-major-project/code/p2_robot/build/p2_robot' returned '0': PYTHONPATH=/mnt/c/Users/zpgma/Documents/GitHub/Robotics_Major/CS4023-robotics-major-project/code/p2_robot/build/p2_robot/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/mnt/c/Users/zpgma/Documents/GitHub/Robotics_Major/CS4023-robotics-major-project/code/p2_robot/install/p2_robot/lib/python3.12/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py develop --editable --build-directory /mnt/c/Users/zpgma/Documents/GitHub/Robotics_Major/CS4023-robotics-major-project/code/p2_robot/build/p2_robot/build --no-deps symlink_data

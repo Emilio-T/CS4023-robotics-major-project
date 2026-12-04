@@ -1,0 +1,95 @@
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    padding: 30px;
+    background: #f1f3f5;
+    font-family: Arial, sans-serif;
+    color: #252525;
+}
+
+.container {
+    max-width: 650px;
+    margin: auto;
+}
+
+h1 {
+    text-align: center;
+    margin-bottom: 25px;
+}
+
+.panel {
+    background: white;
+    padding: 20px;
+    margin-bottom: 18px;
+    border-radius: 10px;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+}
+
+h2 {
+    font-size: 18px;
+    margin-top: 0;
+}
+
+.mode-buttons {
+    display: flex;
+    gap: 10px;
+}
+
+button, select {
+    padding: 12px;
+    font-size: 15px;
+    border-radius: 6px;
+    border: 1px solid #ccc;
+}
+
+button {
+    cursor: pointer;
+    background: #e8e8e8;
+}
+
+button:hover {
+    background: #d8d8d8;
+}
+
+button.active {
+    background: #315f91;
+    color: white;
+    border-color: #315f91;
+}
+
+.mode-buttons button {
+    flex: 1;
+}
+
+.summon-button {
+    width: 100%;
+    background: #315f91;
+    color: white;
+    border: none;
+    font-weight: bold;
+}
+
+select {
+    width: 100%;
+    margin-bottom: 12px;
+}
+
+#goButton {
+    width: 100%;
+}
+
+#locationInfo {
+    min-height: 70px;
+    line-height: 1.5;
+    color: #555;
+}
+
+#connectionStatus,
+#robotPosition,
+#navigationStatus {
+    margin-bottom: 8px;
+}

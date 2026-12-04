@@ -1,0 +1,55 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TurtleBot Tour Guide</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="https://cdn.jsdelivr.net/npm/roslib@1/build/roslib.min.js"></script>
+</head>
+
+<body>
+    <main class="container">
+        <h1>TurtleBot Tour Guide</h1>
+
+        <section class="panel">
+            <h2>Operating Mode</h2>
+            <div class="mode-buttons">
+                <button id="tourMode" class="active">Tour Mode</button>
+                <button id="guideMode">Guide Mode</button>
+            </div>
+        </section>
+
+        <section class="panel">
+            <button id="summonButton" class="summon-button">
+                Summon Robot to Current Location
+            </button>
+        </section>
+
+        <section class="panel" id="destinationPanel">
+            <h2>Destination</h2>
+            <select id="destinationSelect" disabled>
+                <option value="">No destinations available</option>
+            </select>
+            <button id="goButton" disabled>Go to Destination</button>
+        </section>
+
+        <section class="panel">
+            <h2>Location Information</h2>
+            <div id="locationInfo">
+                Select a destination to view information.
+            </div>
+        </section>
+
+        <section class="panel">
+            <h2>Robot Status</h2>
+            <p id="connectionStatus">ROS: Disconnected</p>
+            <p id="robotPosition">Robot position: Unknown</p>
+            <p id="navigationStatus">Status: Idle</p>
+        </section>
+    </main>
+
+    <script src="script.js"></script>
+</body>
+</html>

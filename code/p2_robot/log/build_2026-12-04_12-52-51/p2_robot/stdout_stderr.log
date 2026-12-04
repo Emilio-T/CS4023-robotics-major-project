@@ -1,0 +1,26 @@
+running develop
+running egg_info
+creating p2_robot.egg-info
+writing p2_robot.egg-info/PKG-INFO
+writing dependency_links to p2_robot.egg-info/dependency_links.txt
+writing entry points to p2_robot.egg-info/entry_points.txt
+writing requirements to p2_robot.egg-info/requires.txt
+writing top-level names to p2_robot.egg-info/top_level.txt
+writing manifest file 'p2_robot.egg-info/SOURCES.txt'
+reading manifest file 'p2_robot.egg-info/SOURCES.txt'
+writing manifest file 'p2_robot.egg-info/SOURCES.txt'
+running build_ext
+Creating /mnt/c/Users/zpgma/Documents/GitHub/Robotics_Major/CS4023-robotics-major-project/code/p2_robot/install/p2_robot/lib/python3.12/site-packages/p2-robot.egg-link (link to .)
+Installing controller script to /mnt/c/Users/zpgma/Documents/GitHub/Robotics_Major/CS4023-robotics-major-project/code/p2_robot/install/p2_robot/lib/p2_robot
+Installing tour_ui script to /mnt/c/Users/zpgma/Documents/GitHub/Robotics_Major/CS4023-robotics-major-project/code/p2_robot/install/p2_robot/lib/p2_robot
+
+Installed /mnt/c/Users/zpgma/Documents/GitHub/Robotics_Major/CS4023-robotics-major-project/code/p2_robot/build/p2_robot
+running symlink_data
+creating /mnt/c/Users/zpgma/Documents/GitHub/Robotics_Major/CS4023-robotics-major-project/code/p2_robot/install/p2_robot/share/ament_index
+creating /mnt/c/Users/zpgma/Documents/GitHub/Robotics_Major/CS4023-robotics-major-project/code/p2_robot/install/p2_robot/share/ament_index/resource_index
+creating /mnt/c/Users/zpgma/Documents/GitHub/Robotics_Major/CS4023-robotics-major-project/code/p2_robot/install/p2_robot/share/ament_index/resource_index/packages
+symbolically linking /mnt/c/Users/zpgma/Documents/GitHub/Robotics_Major/CS4023-robotics-major-project/code/p2_robot/build/p2_robot/resource/p2_robot -> /mnt/c/Users/zpgma/Documents/GitHub/Robotics_Major/CS4023-robotics-major-project/code/p2_robot/install/p2_robot/share/ament_index/resource_index/packages
+symbolically linking /mnt/c/Users/zpgma/Documents/GitHub/Robotics_Major/CS4023-robotics-major-project/code/p2_robot/build/p2_robot/package.xml -> /mnt/c/Users/zpgma/Documents/GitHub/Robotics_Major/CS4023-robotics-major-project/code/p2_robot/install/p2_robot/share/p2_robot
+creating /mnt/c/Users/zpgma/Documents/GitHub/Robotics_Major/CS4023-robotics-major-project/code/p2_robot/install/p2_robot/share/p2_robot/launch
+symbolically linking /mnt/c/Users/zpgma/Documents/GitHub/Robotics_Major/CS4023-robotics-major-project/code/p2_robot/build/p2_robot/launch/p2_real.launch.py -> /mnt/c/Users/zpgma/Documents/GitHub/Robotics_Major/CS4023-robotics-major-project/code/p2_robot/install/p2_robot/share/p2_robot/launch
+symbolically linking /mnt/c/Users/zpgma/Documents/GitHub/Robotics_Major/CS4023-robotics-major-project/code/p2_robot/build/p2_robot/launch/p2_sim.launch.py -> /mnt/c/Users/zpgma/Documents/GitHub/Robotics_Major/CS4023-robotics-major-project/code/p2_robot/install/p2_robot/share/p2_robot/launch

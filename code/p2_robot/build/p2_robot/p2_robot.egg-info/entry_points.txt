@@ -1,0 +1,2 @@
+[console_scripts]
+controller = p2_robot.controller:main
