@@ -1,4 +1,12 @@
 frame_id: map
+# Edge of the black square on the printed tags in meters
+marker_size: 0.16
+tags:
+  0: {x: -4.624, y: -11.305, yaw: 1.042}
+  1: {x: -5.394, y: -8.724, yaw: 1.070}
+  2: {x: -10.442, y: -0.057, yaw: -0.384}
+  3: {x: -3.014, y: -2.284, yaw: -0.470}
+  4: {x: 3.095, y: -0.691, yaw: 2.737}
 stops:
   - name: "Front doors"
     aruco_id: 0
