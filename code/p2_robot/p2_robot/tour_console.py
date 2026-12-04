@@ -267,9 +267,21 @@ class TourRobot(BasicNavigator):
                     raise RuntimeError('Localization turn failed.')
         raise RuntimeError('Could not localize from a tag after a full turn. Ending the session.')
 
+    def check_pose(self):
+        """Make sure AMCL is confident. Use a tag to fix it if it is not."""
+        if self.pose_is_good():
+            return
+        print('AMCL is unsure. Looking for a tag to fix it...')
+        tag = self.look_for_tag()
+        if tag is not None:
+            self.set_pose_from_tag(tag)
+            if self.pose_is_good():
+                return
+        print('No usable tag in view. Turning to find one...')
+        self.localize()
+
     def visit(self, stop, frame):
-        if not self.pose_is_good():
-            raise RuntimeError('Localization is uncertain. No goal was sent.')
+        self.check_pose()
 
         point = stop['pose']['position']
         facing = stop['pose']['orientation']
@@ -304,7 +316,12 @@ def show_menu(robot, config):
             print('Enter a stop number.')
             continue
         if 1 <= number <= len(stops):
-            robot.visit(stops[number - 1], config['frame_id'])
+            # A failed stop should not end the whole tour. Report it and show the menu again.
+            try:
+                robot.visit(stops[number - 1], config['frame_id'])
+            except RuntimeError as error:
+                print(error)
+                print('That stop did not work. You can pick it again or choose another.')
         else:
             print('That stop does not exist.')
 
@@ -383,10 +400,25 @@ def main():
             print('Starting Nav2...')
             # Our own Nav2 settings: no driving backwards, turn in place instead.
             nav2_params = folder / 'config' / 'nav2.yaml'
-            launches.append(start_launch('turtlebot4_navigation', 'nav2.launch.py', log,
-                                         [f'params_file:={nav2_params}']))
-            robot.wait_until_active('/bt_navigator')
-            robot.wait_until_active('/behavior_server')
+            if not nav2_params.exists():
+                raise RuntimeError(f'Missing {nav2_params}. Rebuild p2_robot.')
+            print(f'  Nav2 settings: {nav2_params}')
+            # Nav2 sometimes gives up while starting when the network is slow.
+            # If that happens, stop it and start it again (up to 3 tries).
+            for attempt in range(3):
+                nav2 = start_launch('turtlebot4_navigation', 'nav2.launch.py', log,
+                                    [f'params_file:={nav2_params}'])
+                launches.append(nav2)
+                try:
+                    robot.wait_until_active('/bt_navigator', 90)
+                    robot.wait_until_active('/behavior_server', 30)
+                    break
+                except RuntimeError:
+                    if attempt == 2:
+                        raise
+                    print('  Nav2 did not finish starting. Restarting it...')
+                    nav2.send_signal(signal.SIGINT)
+                    nav2.wait()
             robot.update_pose()
             robot.localize()
             show_menu(robot, config)
