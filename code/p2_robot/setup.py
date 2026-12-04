@@ -25,6 +25,7 @@ setup(
         'console_scripts': [
             'controller = p2_robot.controller:main',
             'tour_console = p2_robot.tour_console:main',
+            'tour_manager = p2_robot.tour_manager:main',
         ],
     },
 )
