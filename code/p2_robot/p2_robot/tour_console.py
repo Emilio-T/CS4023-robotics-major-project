@@ -51,6 +51,7 @@ class TourRobot(BasicNavigator):
         self.create_subscription(CompressedImage, IMAGE_TOPIC, self.read_image,
                                  qos_profile_sensor_data)
         self.last_scan = 0.0
+        self.scan_msg = None
         self.pose_stamp = 0
         self.good_poses = 0
         self.pose_count = 0
@@ -92,6 +93,7 @@ class TourRobot(BasicNavigator):
     def read_scan(self, scan):
         if scan.ranges:
             self.last_scan = time.monotonic()
+            self.scan_msg = scan
 
     def read_pose(self, msg):
         stamp = msg.header.stamp.sec * 1_000_000_000 + msg.header.stamp.nanosec
@@ -247,25 +249,88 @@ class TourRobot(BasicNavigator):
         msg.pose.covariance[35] = math.radians(10) ** 2
         self.pose_pub.publish(msg)
 
-    def localize(self):
-        if not self.tag_poses:
-            raise RuntimeError('No tag poses in tour_stops.yaml. '
-                               'Run "ros2 run p2_robot tour_console record" first.')
-        # Look, turn 45 degrees, look again
-        for turn in range(9):
+    def turn_and_look(self):
+        """Look for a tag, turn 45 degrees, and repeat for one full turn."""
+        for turn in range(8):
             print('Looking for a tag...')
             tag = self.look_for_tag()
             if tag is not None:
                 self.set_pose_from_tag(tag)
                 if self.pose_is_good():
-                    print('Localized.')
-                    return
-                print('  AMCL did not settle on that pose. Trying again...')
-            if turn < 8:
-                print('Turning a little...')
-                if not self.wait_for_motion(self.spin(math.pi / 4, 15), 20):
-                    raise RuntimeError('Localization turn failed.')
-        raise RuntimeError('Could not localize from a tag after a full turn. Ending the session.')
+                    return True
+                print('  AMCL did not settle on that pose.')
+            print('Turning a little...')
+            if not self.wait_for_motion(self.spin(math.pi / 4, 15), 20):
+                print('  The turn was blocked.')
+        return False
+
+    def find_open_direction(self, avoid_behind):
+        """Use the lidar to find the most open direction.
+        Returns (angle in base_link, clearance in meters)."""
+        scan = self.scan_msg
+        if scan is None:
+            return None, 0.0
+        # The lidar may be mounted turned on the robot, so get its angle from TF.
+        try:
+            transform = self.tf_buffer.lookup_transform('base_link', scan.header.frame_id, Time())
+            r = transform.transform.rotation
+            lidar_yaw = 2 * math.atan2(r.z, r.w)
+        except TransformException:
+            lidar_yaw = 0.0
+
+        best_angle = None
+        best_clearance = 0.0
+        # Try every 10 degrees. Clearance is the closest thing within 15 degrees of that way.
+        for step in range(36):
+            angle = tags.wrap(math.radians(step * 10))
+            if avoid_behind and abs(angle) > math.radians(120):
+                continue  # don't go back the way we came
+            clearance = scan.range_max
+            for i in range(len(scan.ranges)):
+                distance = scan.ranges[i]
+                if not math.isfinite(distance) or distance < scan.range_min:
+                    continue
+                beam = tags.wrap(scan.angle_min + i * scan.angle_increment + lidar_yaw)
+                if abs(tags.wrap(beam - angle)) <= math.radians(15):
+                    clearance = min(clearance, distance)
+            if clearance > best_clearance:
+                best_angle = angle
+                best_clearance = clearance
+        return best_angle, best_clearance
+
+    def drive_to_open_space(self, avoid_behind):
+        angle, clearance = self.find_open_direction(avoid_behind)
+        if avoid_behind and clearance < 1.5:
+            # Dead end ahead. Going back the way we came is better than nothing.
+            angle, clearance = self.find_open_direction(False)
+        if angle is None or clearance < 1.0:
+            print('  No open direction found.')
+            return
+        distance = min(1.5, clearance - 0.6)
+        print(f'Driving {distance:.1f} m toward open space ({math.degrees(angle):.0f} deg)...')
+        if abs(angle) > 0.05:
+            if not self.wait_for_motion(self.spin(angle, 15), 20):
+                print('  The turn was blocked.')
+                return
+        if not self.wait_for_motion(self.driveOnHeading(distance, 0.15, 20), 25):
+            print('  The drive stopped early.')
+
+    def localize(self):
+        if not self.tag_poses:
+            raise RuntimeError('No tag poses in tour_stops.yaml. '
+                               'Run "ros2 run p2_robot tour_console record" first.')
+        # Turn in place looking for a tag. If none, drive somewhere else and try again.
+        for trip in range(6):
+            if self.turn_and_look():
+                print('Localized from a tag.')
+                return
+            # No tag here, but after driving around AMCL may have figured it out from the walls.
+            if trip > 0 and self.pose_is_good():
+                print('Localized from the lidar (no tag seen).')
+                return
+            print('No tag here. Driving somewhere else to look...')
+            self.drive_to_open_space(avoid_behind=trip > 0)
+        raise RuntimeError('Could not localize after driving around. Ending the session.')
 
     def check_pose(self):
         """Make sure AMCL is confident. Use a tag to fix it if it is not."""

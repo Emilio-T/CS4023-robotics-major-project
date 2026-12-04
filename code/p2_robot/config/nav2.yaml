@@ -153,7 +153,10 @@ local_costmap:
                   [-0.134,  0.134],
                   [ 0.000,  0.189],
                   [ 0.134,  0.134]]"
-      plugins: ["static_layer", "voxel_layer", "inflation_layer"]
+      # p2_robot change: was ["static_layer", "voxel_layer", "inflation_layer"].
+      # Without the static map here, a wrong AMCL guess can't put fake walls on top of the
+      # robot and block turns. Real obstacles still come from the lidar (voxel_layer).
+      plugins: ["voxel_layer", "inflation_layer"]
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
         cost_scaling_factor: 4.0

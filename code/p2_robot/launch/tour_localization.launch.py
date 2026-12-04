@@ -11,6 +11,8 @@ def generate_launch_description():
     navigation_dir = Path(get_package_share_directory('turtlebot4_navigation'))
     localization = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(str(navigation_dir / 'launch' / 'localization.launch.py')),
-        launch_arguments={'map': str(package_dir / 'maps' / 'repfB4_map.yaml')}.items(),
+        # Our own AMCL settings (more particles). See config/localization.yaml.
+        launch_arguments={'map': str(package_dir / 'maps' / 'repfB4_map.yaml'),
+                          'params': str(package_dir / 'config' / 'localization.yaml')}.items(),
     )
     return LaunchDescription([localization])
