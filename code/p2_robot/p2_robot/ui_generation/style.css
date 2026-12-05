@@ -1,4 +1,3 @@
-
 * {
     box-sizing: border-box;
 }
@@ -92,4 +91,28 @@ select {
 #robotPosition,
 #navigationStatus {
     margin-bottom: 8px;
+}
+
+.cancel-button {
+    width: 100%;
+    background: #b3261e;
+    color: white;
+    border: none;
+    font-weight: bold;
+    margin-bottom: 12px;
+}
+ 
+.cancel-button:hover {
+    background: #8c1d18;
+}
+ 
+#log {
+    margin: 0;
+    padding: 10px;
+    background: #f7f7f7;
+    border-radius: 6px;
+    font-size: 13px;
+    max-height: 200px;
+    overflow: auto;
+    white-space: pre-wrap;
 }

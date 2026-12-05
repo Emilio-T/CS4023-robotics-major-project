@@ -6,7 +6,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>TurtleBot Tour Guide</title>
     <link rel="stylesheet" href="style.css">
-    <script src="https://cdn.jsdelivr.net/npm/roslib@1/build/roslib.min.js"></script>
 </head>
 
 <body>
@@ -27,6 +26,10 @@
             </button>
         </section>
 
+        <section class="panel" id="tourPanel">
+            <button id="startTourButton" class="summon-button">Start Tour</button>
+        </section>
+
         <section class="panel" id="destinationPanel">
             <h2>Destination</h2>
             <select id="destinationSelect" disabled>
@@ -44,9 +47,10 @@
 
         <section class="panel">
             <h2>Robot Status</h2>
-            <p id="connectionStatus">ROS: Disconnected</p>
-            <p id="robotPosition">Robot position: Unknown</p>
+            <button id="cancelButton" class="cancel-button">Cancel / Stop</button> 
+            <p id="connectionStatus">SERVER: Disconnected</p>
             <p id="navigationStatus">Status: Idle</p>
+            <pre id="log"></pre> 
         </section>
     </main>
 

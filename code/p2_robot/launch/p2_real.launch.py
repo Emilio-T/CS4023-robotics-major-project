@@ -20,6 +20,7 @@ from launch_ros.actions import Node
 INITIAL_POSE_DELAY = 8.0
 NAV2_DELAY = 12.0
 TOUR_MANAGER_DELAY = 25.0  # The manager also waits for /amcl and /bt_navigator itself
+UI_DELAY = 5.0
 
 # Starting-pose uncertainty (variance)
 POSE_VAR_XY = 0.05
@@ -37,9 +38,17 @@ ARGUMENTS = [
     DeclareLaunchArgument('controller', default_value = 'false',
                           description = 'Also run the p2 controller. Leave false until '
                                       'it is connected to Nav2 (it would fight Nav2).'),
-    DeclareLaunchArgument('tour_args', default_value = '--tour --send',
+    DeclareLaunchArgument('tour_args', default_value = '',
                           description =' Arguments for tour_manager, e.g. "--tour --send". '
                                       'Empty = do not start the tour manager.'),
+    DeclareLaunchArgument('ui', default_value='true',
+                          choices=['true', 'false'],
+                          description='Start the web UI server.'),
+    DeclareLaunchArgument('ui_port', default_value='8000',
+                          description='Port that serves the web page.'),
+    DeclareLaunchArgument('open_browser', default_value='true',
+                          choices=['true', 'false'],
+                          description='Open the UI in a browser.'),
 ]
 
 def launch_setup(context):
@@ -105,6 +114,17 @@ def launch_setup(context):
             cmd=['ros2', 'run', 'p2_robot', 'tour_manager'] + shlex.split(tour_args),
             output='screen')
         actions.append(TimerAction(period=TOUR_MANAGER_DELAY, actions=[tour_manager]))
+
+    # 6. Web UI: a small web server to connect UI and tour_manager
+    if LaunchConfiguration('ui').perform(context) == 'true':
+        port = LaunchConfiguration('ui_port').perform(context)
+        actions.append(
+            Node(package='p2_robot', executable='ui_server', name='ui_server',
+                 output='screen',
+                 arguments=[str(package_dir / 'ui_generation'), port]))
+        if LaunchConfiguration('open_browser').perform(context) == 'true':
+            actions.append(TimerAction(period=UI_DELAY, actions=[
+                ExecuteProcess(cmd=['xdg-open', f'http://localhost:{port}'])]))
 
     return actions
 

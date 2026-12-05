@@ -19,6 +19,10 @@ setup(
             ['config/tour_stops.yaml', 'config/nav2.yaml',
              'config/localization.yaml']),
         (os.path.join('share', package_name, 'worlds'), glob('worlds/*.sdf')),
+        (os.path.join('share', package_name, 'ui_generation'),
+            ['p2_robot/ui_generation/index.html',
+            'p2_robot/ui_generation/script.js',
+            'p2_robot/ui_generation/style.css']),
     ],
     install_requires=['setuptools'],
     zip_safe=True,
@@ -27,6 +31,7 @@ setup(
             'controller = p2_robot.controller:main',
             'tour_console = p2_robot.tour_console:main',
             'tour_manager = p2_robot.tour_manager:main',
+            'ui_server = p2_robot.ui_server:main',
         ],
     },
 )
