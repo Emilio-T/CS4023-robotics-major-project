@@ -194,11 +194,24 @@ class TourManager(BasicNavigator):
         self.on_arrival = default_on_arrival
         qos = QoSProfile(depth = 1, reliability = ReliabilityPolicy.RELIABLE, durability = DurabilityPolicy.TRANSIENT_LOCAL)
         self.create_subscription(PoseWithCovarianceStamped, '/amcl_pose', self.on_pose, qos)
+        self.battery = None  # it reports back as a fraction 0.0 - 1.0
+        self.create_subscription(BatteryState, '/battery_state', self.on_battery, qos_profile_sensor_data)
 
     def on_pose(self, msg):
         self.pose = msg.pose.pose
         self.pose_cov = msg.pose.covariance
         self.pose_count += 1
+
+    def on_battery(self, msg):
+        if not math.isnan(msg.percentage):
+            self.battery = msg.percentage
+
+    def wait_for_battery(self, timeout = 5.0):
+        """Spin until a battery reading arrives; return it, or None on timeout."""
+        deadline = time.monotonic() + timeout
+        while self.battery is None and time.monotonic() < deadline:
+            rclpy.spin_once(self, timeout_sec=0.1)
+        return self.battery
 
     def wait_for_pose(self, timeout = 5.0):
         """Spin until a pose arrives; return it, or None on timeout."""
@@ -426,6 +439,17 @@ def main():
                 print(f'{node_name} is not active. Is Nav2 running?')
                 return 1
             print(f'{node_name}: active')
+
+        # Battery check before a tour drives anywhere
+        if args.tour and args.send and not args.skip_battery_check:
+            battery = manager.wait_for_battery()
+            if battery is None:
+                print('No /battery_state received. Use --skip-battery-check to start anyway.')
+                return 1
+            print(f'Battery: {battery * 100:.0f}%')
+            if battery < MIN_TOUR_BATTERY:
+                print(f'Battery is below {MIN_TOUR_BATTERY * 100:.0f}%. Charge the robot before a tour.')
+                return 1
 
         # Find where the robot is: a tag if one is in view, otherwise the starting pose if
         # it fits the map, otherwise explore until one of those works.
