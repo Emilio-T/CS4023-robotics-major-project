@@ -17,7 +17,7 @@ setup(
             ['maps/repfB4_map.yaml', 'maps/repfB4_map.pgm']),
         (os.path.join('share', package_name, 'config'),
             ['config/tour_stops.yaml', 'config/nav2.yaml',
-             'config/localization.yaml']),
+             'config/localization.yaml', 'config/nav_to_pose_bt.xml']),
         (os.path.join('share', package_name, 'worlds'), glob('worlds/*.sdf')),
         (os.path.join('share', package_name, 'ui_generation'),
             ['p2_robot/ui_generation/index.html',

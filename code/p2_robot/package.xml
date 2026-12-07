@@ -33,6 +33,7 @@
   <exec_depend>irobot_create_msgs</exec_depend>
   <exec_depend>python3-pyqt5</exec_depend>
   <exec_depend>nav2_msgs</exec_depend>
+  <exec_depend>action_msgs</exec_depend>
 
   <export>
     <build_type>ament_python</build_type>

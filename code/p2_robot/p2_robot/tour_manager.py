@@ -18,6 +18,8 @@ from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy, qos_profi
 from rclpy.signals import SignalHandlerOptions
 from nav2_simple_commander.robot_navigator import BasicNavigator, TaskResult
 
+from p2_robot.tag_localizer import TagLocalizer
+
 GOAL_TIMEOUT = 240  # seconds before giving up on a goal
 
 # Localization is "good" when AMCL's spread is at or below these (same as tour_console.py)
@@ -140,7 +142,7 @@ def wait_until_active(manager, name, timeout=30):
         manager.destroy_client(client)
 
 def default_on_arrival(stop):
-    """Called after each successful stop. Swap this out to add ArUco verification."""
+    """Called after each successful stop"""
     print(f"  Arrived at {stop['name']}: {stop.get('presentation_text', '')}")
 
 # Tour Ordering
@@ -424,6 +426,17 @@ def main():
                 print(f'{node_name} is not active. Is Nav2 running?')
                 return 1
             print(f'{node_name}: active')
+
+        # Find where the robot is: a tag if one is in view, otherwise the starting pose if
+        # it fits the map, otherwise explore until one of those works.
+        localizer = TagLocalizer(manager, config_path)
+        localizer.localize(allow_moving = args.send)
+
+        # At each stop, use that stop's tag to fix any drift
+        def arrive(stop):
+            default_on_arrival(stop)
+            localizer.check_at_stop()
+        manager.on_arrival = arrive
 
         # Get the robot's current predicted position
         pose = manager.wait_for_pose()
