@@ -84,9 +84,18 @@ goButton.addEventListener("click", () => {
 
 cancelButton.addEventListener("click", () => post("/cancel"));
 
-// Summon needs a user location in the map frame.
 summonButton.addEventListener("click", () => {
-    navigationStatus.textContent = "Status: User location is not available yet";
+    if (!selectedMapPoint) {
+        navigationStatus.textContent = "Status: Select a location on the map first";
+        return;
+    }
+
+    navigationStatus.textContent = "Status: Sending summon request...";
+
+    post("/summon", {
+        x: selectedMapPoint.x,
+        y: selectedMapPoint.y
+    });
 });
 
 // Poll the server once a second. A failed poll just means "disconnected", and the next poll reconnects by itself.
@@ -111,6 +120,56 @@ async function refreshStatus() {
         connectionStatus.style.color = "red";
     }
 }
+
+// Map elements
+
+// Map elements
+const mapImage = document.getElementById("mapImage");
+const mapMarker = document.getElementById("mapMarker");
+const selectedLocation = document.getElementById("selectedLocation");
+
+// Map metadata from repfB4_map.yaml
+const MAP_WIDTH = 342;
+const MAP_HEIGHT = 434;
+const MAP_RESOLUTION = 0.05;
+const MAP_ORIGIN_X = -11.261;
+const MAP_ORIGIN_Y = -12.993;
+
+// Currently selected map location
+let selectedMapPoint = null;
+
+// Convert a click on the displayed image into ROS map coordinates
+function mapClickToCoordinates(event, image) {
+    const rect = image.getBoundingClientRect();
+
+    const px = (event.clientX - rect.left) * (MAP_WIDTH / rect.width);
+    const py = (event.clientY - rect.top) * (MAP_HEIGHT / rect.height);
+
+    return {
+        x: MAP_ORIGIN_X + (px + 0.5) * MAP_RESOLUTION,
+        y: MAP_ORIGIN_Y + (MAP_HEIGHT - py - 0.5) * MAP_RESOLUTION
+    };
+}
+
+// Detect clicks on the map
+mapImage.addEventListener("click", (event) => {
+    const rect = mapImage.getBoundingClientRect();
+
+    // Convert click into map coordinates
+    selectedMapPoint = mapClickToCoordinates(event, mapImage);
+
+    // Display marker
+    mapMarker.style.display = "block";
+    mapMarker.style.left =
+        `${((event.clientX - rect.left) / rect.width) * 100}%`;
+    mapMarker.style.top =
+        `${((event.clientY - rect.top) / rect.height) * 100}%`;
+
+    // Display coordinates
+    selectedLocation.textContent =
+        `Selected location: X=${selectedMapPoint.x.toFixed(2)}, Y=${selectedMapPoint.y.toFixed(2)}`;
+});
+
 
 // Initial setup
 populateDestinations();
