@@ -20,7 +20,7 @@ from p2_robot import tags
 IMAGE_TOPIC = '/oakd/rgb/preview/image_raw/compressed'
 CAMERA_INFO_TOPIC = '/oakd/rgb/preview/camera_info'
 MAX_TAG_DISTANCE = 3.0   # m, ignore tags farther than this
-LOOK_TIME = 3.0          # s to watch the camera before deciding no tag is in view
+LOOK_TIME = 1.5          # s to watch the camera before deciding no tag is in view
 MIN_SIGHTINGS = 3        # a tag has to be seen at least this many times to be trusted
 TURN_STEP = math.pi / 4  # turn 45 degrees between looks
 TURN_STEPS = 8
@@ -201,7 +201,7 @@ class TagLocalizer:
                 return False
         return self.node.getResult() == TaskResult.SUCCEEDED
 
-    def turn_and_look(self, allow_turning):
+    def turn_and_look(self, allow_turning, check_map=False):
         """Look for a tag and give AMCL the robot pose from it."""
         if not self.tag_poses:
             print('No tag poses in tour_stops.yaml, so the tags cannot be used.')
@@ -215,7 +215,11 @@ class TagLocalizer:
             tag = self.look_for_tag()
             if tag is not None:
                 self.set_pose_from_tag(tag)
-                return True
+                return 'tag'
+            # No tag here. AMCL might already be right, so check it against the map
+            # before turning any more. Returns 'map' if it fits.
+            if check_map and self.pose_verified():
+                return 'map'
             if turn < turns:
                 print('  No tag in view. Turning a little...')
                 if not self.turn(TURN_STEP):
@@ -398,7 +402,7 @@ class TagLocalizer:
     def localize(self, allow_moving):
         """Find the robot on the map and tell AMCL. Returns True once it is sure."""
         # 1. A tag nearby, turning in place to find one
-        if self.turn_and_look(allow_moving):
+        if self.turn_and_look(allow_moving, check_map=True):
             return True
         if not allow_moving:
             print('Dry run: not turning or driving to look for tags.')
@@ -419,9 +423,10 @@ class TagLocalizer:
         while True:
             explore_round += 1
             self.drive_to_open_space(avoid_behind=explore_round > 1)
-            if self.turn_and_look(True):
+            result = self.turn_and_look(True, check_map=True)
+            if result == 'tag':
                 return True
-            if self.pose_verified():
+            if result == 'map':
                 passes += 1
                 print(f'  AMCL passed the check ({passes}/{FIT_PASSES}).')
                 if passes >= FIT_PASSES:
