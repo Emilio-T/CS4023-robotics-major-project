@@ -3,7 +3,10 @@
 # Runs the p2_robot controller on a real-world TurtleBot 4.
 import math
 import shlex
+import tempfile
 from pathlib import Path
+
+import yaml
 
 from ament_index_python.packages import get_package_share_directory
 
@@ -35,9 +38,9 @@ ARGUMENTS = [
                           description = 'Starting heading in the map frame (rad)'),
     DeclareLaunchArgument('rviz', default_value='true',
                           choices=['true', 'false'], description='Start rviz.'),
-    DeclareLaunchArgument('controller', default_value = 'false',
-                          description = 'Also run the p2 controller. Leave false until '
-                                      'it is connected to Nav2 (it would fight Nav2).'),
+    DeclareLaunchArgument('controller', default_value = 'true',
+                          description = 'Run the p2 controller. Nav2 now sends its commands '
+                                      'to /cmd_vel_nav2 and the controller passes them on,'),
     DeclareLaunchArgument('tour_args', default_value = '',
                           description =' Arguments for tour_manager, e.g. "--tour --send". '
                                       'Empty = do not start the tour manager.'),
@@ -50,6 +53,17 @@ ARGUMENTS = [
                           choices=['true', 'false'],
                           description='Open the UI in a browser.'),
 ]
+
+def nav2_params_with_bt(package_dir):
+    """Copy config/nav2.yaml to a temp file with the full path to our behavior tree filled in."""
+    with open(package_dir / 'config' / 'nav2.yaml') as file:
+        params = yaml.safe_load(file)
+    bt_file = package_dir / 'config' / 'nav_to_pose_bt.xml'
+    params['bt_navigator']['ros__parameters']['default_nav_to_pose_bt_xml'] = str(bt_file)
+    temp = tempfile.NamedTemporaryFile('w', prefix='p2_nav2_', suffix='.yaml', delete=False)
+    with temp:
+        yaml.safe_dump(params, temp)
+    return temp.name
 
 def launch_setup(context):
     # Directories
@@ -87,11 +101,8 @@ def launch_setup(context):
              'geometry_msgs/msg/PoseWithCovarianceStamped', pose],
         output='screen')
 
-    # 4. Nav2. Uses our own params (costmap tuning etc.) if config/nav2.yaml exists.
-    nav2_arguments = {}
-    nav2_params = package_dir / 'config' / 'nav2.yaml'
-    if nav2_params.exists():
-        nav2_arguments['params_file'] = str(nav2_params)
+    # 4. Nav2 with our own params
+    nav2_arguments = {'params_file': nav2_params_with_bt(package_dir)}
     nav2 = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
             str(navigation_dir / 'launch' / 'nav2.launch.py')),
@@ -102,7 +113,8 @@ def launch_setup(context):
         rviz,
         TimerAction(period=INITIAL_POSE_DELAY, actions=[initial_pose]),
         TimerAction(period=NAV2_DELAY, actions=[nav2]),
-        # Not connected to Nav2 yet, so off by default
+        # Reactive layer: passes Nav2's commands to the motors unless a higher-priority
+        # behavior (bump, keyboard, escape) takes over.
         Node(package='p2_robot', executable='controller', name='controller',
              output='screen', condition=IfCondition(LaunchConfiguration('controller'))),
     ]

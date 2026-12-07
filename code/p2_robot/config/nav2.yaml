@@ -10,6 +10,8 @@ bt_navigator:
     wait_for_service_timeout: 1000
     action_server_result_timeout: 900.0
     navigators: ["navigate_to_pose", "navigate_through_poses"]
+    # nav_to_pose_bt.xml. Empty will choose Nav2's default tree.
+    default_nav_to_pose_bt_xml: ""
     navigate_to_pose:
       plugin: "nav2_bt_navigator::NavigateToPoseNavigator"
     navigate_through_poses:
@@ -141,6 +143,8 @@ local_costmap:
       publish_frequency: 2.0
       global_frame: odom
       robot_base_frame: base_link
+      # p2_robot change: pad the robot outline by 5 cm so gaps between chair legs look closed
+      footprint_padding: 0.05
       rolling_window: true
       width: 3
       height: 3
@@ -194,6 +198,8 @@ global_costmap:
       publish_frequency: 1.0
       global_frame: map
       robot_base_frame: base_link
+      # p2_robot change: pad the robot outline by 5 cm so gaps between chair legs look closed
+      footprint_padding: 0.05
       footprint: "[[ 0.189,  0.000],
                   [ 0.134, -0.134],
                   [ 0.000, -0.189],
@@ -310,7 +316,9 @@ collision_monitor:
     base_frame_id: "base_link"
     odom_frame_id: "odom"
     cmd_vel_in_topic: "cmd_vel_smoothed"
-    cmd_vel_out_topic: "cmd_vel"
+    # p2_robot change: was "cmd_vel". Nav2's final command now goes to the controller
+    # which now decides what goes to the motors on /cmd_vel.
+    cmd_vel_out_topic: "cmd_vel_nav2"
     state_topic: "collision_monitor_state"
     transform_tolerance: 0.2
     source_timeout: 1.0

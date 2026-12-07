@@ -1,3 +1,14 @@
+# Reactive layer of our hybrid architecture.
+#
+# Nav2 (the deliberative layer) plans the route and sends its speed commands to
+# /cmd_vel_nav2. The controller runs these behaviors in priority order every tick
+# and the first one that returns a Command drives the robot. FollowNav2 is last,
+# so Nav2 drives unless something more urgent takes over.
+#
+# Escape and avoid only run when the robot is "stuck": Nav2 has been trying to
+# drive for STUCK_TIME seconds but the robot has not moved. That way they do not
+# fight Nav2 when it drives close to walls on purpose (hallways, tour stops).
+
 import math 
 import random
 from dataclasses import dataclass
@@ -6,18 +17,17 @@ from dataclasses import dataclass
 FOOT = 0.3048 #meters
 ROBOT_RADIUS = 0.17 #meters
 OBSTACLE_DISTANCE = ROBOT_RADIUS + FOOT
-DRIVE_SPEED = 0.10          # m/s
 ESCAPE_TURN_SPEED = 0.4     # rad/s
 AVOID_TURN_SPEED = 0.3      # rad/s
-RANDOM_TURN_SPEED = 0.3     # rad/s
-RANDOM_TURN_ANGLE = math.radians(15.0)
 ESCAPE_TURN_MIN = math.radians(150.0)
 ESCAPE_TURN_MAX = math.radians(210.0)
 LIDAR_YAW_OFFSET = math.radians(90.0)
-LIDAR_X_OFFSET = -0.04
 
 BUMP_HALT_TIME = 0.5 # s the robot stays halted after a bump
 TELEOP_TIMEOUT = 0.5 # s before a keyboard command goes stale
+NAV2_TIMEOUT = 0.3 # s before a Nav2 command goes stale
+STUCK_TIME = 6.0 # s Nav2 can try to drive without the robot moving before we call it stuck
+STUCK_DISTANCE = 0.05 # m the robot has to move to count as making progress
 SYMMETRY_TOLERANCE = 0.20 # m, left/right difference for "symmetric"
 TICK_DT = 0.05 # s, control loop period (20 Hz)
 
@@ -27,7 +37,6 @@ class Command:
 
     linear: float = 0.0 # Forward speed in m/s
     angular: float = 0.0 # Turn rate in rad/s
-    driving: bool = False # True only when the robot is drivng
     message: str = '' # Optional text for logging purposes
 
 #LiDAR
@@ -54,6 +63,31 @@ def get_average_range(scan, start_angle, end_angle):
         return math.inf
     return sum(values) / len(values)
 
+def get_min_range(scan, start_angle, end_angle):
+    """Closest lidar reading between two robot angles (radians), or inf if none.
+    We use the closest reading instead of the average for the sectors because thin
+    things like chair legs only hit a few beams. The average of a sector with chair
+    legs in it is mostly the far wall behind them, so the legs got missed."""
+    if scan is None:
+        return math.inf
+
+    offset = LIDAR_YAW_OFFSET
+
+    closest = math.inf
+    angle = scan.angle_min
+
+    for r in scan.ranges:
+        robot_angle = math.atan2(math.sin(angle + offset), math.cos(angle + offset))
+        if start_angle <= robot_angle <= end_angle:
+            if (
+                math.isfinite(r)
+                and r >= scan.range_min
+                and r <= scan.range_max
+            ):
+                closest = min(closest, r)
+        angle += scan.angle_increment
+    return closest
+
 
 class RobotState:
 
@@ -68,15 +102,56 @@ class RobotState:
         self.teleop = None
         self.last_teleop_time = None
 
-        # Movement states
-        self.distance_since_turn = 0.0
-        self.driving = False
+        # Nav2 states - /cmd_vel_nav2
+        self.nav2_cmd = None
+        self.last_nav2_time = None
+
+        # Movement states (from /odom), used to tell if the robot is stuck
+        self.x = None
+        self.y = None
+        self.progress_x = None    # where the robot was the last time it made progress
+        self.progress_y = None
+        self.progress_time = 0.0
+        self.stuck = False
+
         self.left = self.center = self.right = math.inf 
   
     def update_sectors(self):
-        self.left = get_average_range(self.scan, math.radians(20), math.radians(60))
-        self.center = get_average_range(self.scan, math.radians(-15), math.radians(15))
-        self.right = get_average_range(self.scan, math.radians(-60), math.radians(-20))
+        self.left = get_min_range(self.scan, math.radians(20), math.radians(60))
+        self.center = get_min_range(self.scan, math.radians(-15), math.radians(15))
+        self.right = get_min_range(self.scan, math.radians(-60), math.radians(-20))
+
+    def nav2_active(self):
+        """True if Nav2 sent a command recently, meaning it is trying to drive."""
+        if self.nav2_cmd is None or self.last_nav2_time is None:
+            return False
+        return self.now - self.last_nav2_time < NAV2_TIMEOUT
+
+    def update_position(self, x, y):
+        """Store the odom position. Moving far enough counts as progress."""
+        self.x = x
+        self.y = y
+        if self.progress_x is None:
+            self.reset_progress()
+            return
+        moved = math.sqrt((x - self.progress_x) ** 2 + (y - self.progress_y) ** 2)
+        if moved > STUCK_DISTANCE:
+            self.reset_progress()
+
+    def reset_progress(self):
+        """Start the stuck timer over from where the robot is now."""
+        self.progress_x = self.x
+        self.progress_y = self.y
+        self.progress_time = self.now
+
+    def update_stuck(self):
+        """Stuck = Nav2 has been trying to drive for STUCK_TIME without the robot moving."""
+        if self.x is None:
+            self.stuck = False
+            return
+        if not self.nav2_active():
+            self.reset_progress()
+        self.stuck = self.now - self.progress_time > STUCK_TIME
 
 
 class Behavior:
@@ -133,6 +208,8 @@ class SymmetricEscape(Behavior):
         self.escape_direction = 1.0
     
     def triggered(self, state):
+        if not state.stuck: # Let Nav2 handle it unless it is stuck
+            return False
         if state.center > OBSTACLE_DISTANCE:
             return False
         if math.isinf(state.left) or math.isinf(state.right):
@@ -168,7 +245,7 @@ class SymmetricEscape(Behavior):
         
         if self.escape_remaining <= 0.0: # End the escape
             self.escaping = False    
-            state.distance_since_turn = 0.0
+            state.reset_progress() # Give Nav2 a fresh STUCK_TIME to find a new route
 
             return Command(message = 'escape complete')
 
@@ -179,58 +256,39 @@ class AsymmetricAvoid(Behavior):
     # Prio 4: Asymmetric escape
     name = 'asymmetric_avoid'
 
+    def __init__(self):
+        self.avoiding = False
+
     def step(self, state):
-        if min(state.left, state.center, state.right) > OBSTACLE_DISTANCE:
+        if not self.triggered(state):
+            if self.avoiding: # Just finished turning away
+                self.avoiding = False
+                state.reset_progress() # Give Nav2 a fresh STUCK_TIME to find a new route
             return None
-        if abs(state.left-state.right) < SYMMETRY_TOLERANCE:
-            return None
-        
+
+        self.avoiding = True
         turn = AVOID_TURN_SPEED
 
         # Send the command to turn
         return Command(0.0, -turn if state.left < state.right else turn)
 
-class RandomTurn(Behavior):
-    # Prio 5: Random turn. Not used in anything besides mapping mode.
-    name = 'random_turn'
+    def triggered(self, state):
+        if not self.avoiding and not state.stuck: # Let Nav2 handle it unless it is stuck
+            return False
+        if min(state.left, state.center, state.right) > OBSTACLE_DISTANCE:
+            return False
+        if abs(state.left-state.right) < SYMMETRY_TOLERANCE:
+            return False
+        return True
 
-    def __init__(self, rng = None):
-        self.rng = rng or random.Random() # Uses the number if given, otherwise random
-        self.random_turning = False
-        self.random_turn_remaining = 0.0
-        self.random_turn_direction = 1.0
-
-    def step(self, state):
-        if not self.random_turning:
-            if state.distance_since_turn < FOOT: # Doesnt need to turn yet
-                return None
-            angle = self.rng.uniform(-RANDOM_TURN_ANGLE, RANDOM_TURN_ANGLE)
-            self.random_turn_remaining = abs(angle)
-            if angle >= 0:
-                self.random_turn_direction = 1.0
-            else:
-                self.random_turn_direction = -1.0
-            self.random_turning = True      
-            state.distance_since_turn = 0.0
-
-        # Decrement the turn by how far it should have moved
-        self.random_turn_remaining -= RANDOM_TURN_SPEED * TICK_DT
-        
-        if self.random_turn_remaining <= 0.0: # End the turn
-            self.random_turning = False    
-
-            return Command()
-
-        # Send the escape command
-        return Command(0.0, self.random_turn_direction * RANDOM_TURN_SPEED)
-
-    
-class DriveForward(Behavior):
-    # Prio 6: Drive forward if doing nothing esle
-    name = 'drive_forward'
+class FollowNav2(Behavior):
+    # Prio 5: Follow Nav2's plan when nothing more urgent is happening
+    name = 'follow_nav2'
 
     def step(self, state):
-        return Command(DRIVE_SPEED, 0.0, driving = True)
+        if not state.nav2_active():
+            return None # Nothing fresh from Nav2, so the robot stays stopped
+        return Command(state.nav2_cmd[0], state.nav2_cmd[1])
 
 def default_behaviors(rng = None):
     # The priority list of the behaviors
@@ -240,6 +298,5 @@ def default_behaviors(rng = None):
         KeyboardOverride(),
         SymmetricEscape(rng),
         AsymmetricAvoid(),
-        RandomTurn(rng),
-        DriveForward(),
+        FollowNav2(),
     ]
