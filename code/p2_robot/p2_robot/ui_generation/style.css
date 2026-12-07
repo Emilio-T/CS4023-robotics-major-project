@@ -116,3 +116,34 @@ select {
     overflow: auto;
     white-space: pre-wrap;
 }
+
+#mapContainer {
+    position: relative;
+    width: 100%;
+    max-width: 650px;
+    margin: 15px auto;
+}
+
+#mapImage {
+    display: block;
+    width: 100%;
+    height: auto;
+    cursor: crosshair;
+}
+
+#mapMarker {
+    display: none;
+    position: absolute;
+    width: 16px;
+    height: 16px;
+    background: red;
+    border: 2px solid white;
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+}
+
+#selectedLocation {
+    text-align: center;
+    font-weight: bold;
+}
