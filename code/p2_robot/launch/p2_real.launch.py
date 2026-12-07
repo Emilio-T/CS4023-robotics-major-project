@@ -21,8 +21,8 @@ from launch_ros.actions import Node
 
 # Seconds after launch
 INITIAL_POSE_DELAY = 8.0
-NAV2_DELAY = 12.0
-TOUR_MANAGER_DELAY = 25.0  # The manager also waits for /amcl and /bt_navigator itself
+NAV2_DELAY = 16.0
+TOUR_MANAGER_DELAY = 30.0  # The manager also waits for /amcl and /bt_navigator itself
 UI_DELAY = 5.0
 
 # Starting-pose uncertainty (variance)
