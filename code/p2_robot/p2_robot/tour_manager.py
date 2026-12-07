@@ -3,8 +3,12 @@ import itertools
 import time
 import argparse
 import sys
+import csv
+import os
+import socket
 import yaml
 from dataclasses import dataclass
+from datetime import datetime
 from enum import Enum
 from pathlib import Path
 from ament_index_python.packages import get_package_share_directory
@@ -391,6 +395,43 @@ def print_summary(records):
     done = sum(1 for r in records if r.outcome == StopOutcome.SUCCEEDED)
     print(f'{done}/{len(records)} succeeded.')
 
+def robot_name():
+    """The turtle's name (e.g. 'hawksbill'), looked up from the robot's IP in ROS_DISCOVERY_SERVER."""
+    for entry in os.environ.get('ROS_DISCOVERY_SERVER', '').split(';'):
+        if entry:
+            ip = entry.split(':')[0]
+            try:
+                return socket.gethostbyaddr(ip)[0].split('.')[0]
+            except OSError:
+                return ip.replace('.', '-')
+    return 'turtlebot'
+
+def results_folder():
+    """The results folder at the top of the repo (the folder with .git), or ./results."""
+    for folder in Path(__file__).resolve().parents:
+        if (folder / '.git').exists():
+            return folder / 'results'
+    return Path.cwd() / 'results'
+
+def save_results(run_type, started, records, battery, localize_seconds):
+    """Write one CSV row per stop to results/<robot>_<run_type>_<date>_<time>.csv."""
+    folder = results_folder()
+    path = folder / f'{robot_name()}_{run_type}_{started:%Y-%m-%d_%H-%M-%S}.csv'
+    battery_percent = '' if battery is None else round(battery * 100)
+    try:
+        folder.mkdir(parents = True, exist_ok = True)
+        with open(path, 'w', newline = '') as file:
+            writer = csv.writer(file)
+            writer.writerow(['robot', 'run_type', 'started', 'battery_percent', 'localize_seconds',
+                             'stop_number', 'stop', 'outcome', 'attempts', 'seconds'])
+            for number, record in enumerate(records, start = 1):
+                writer.writerow([robot_name(), run_type, f'{started:%Y-%m-%d %H:%M:%S}', battery_percent,
+                                 round(localize_seconds, 1), number, record.name,
+                                 record.outcome.value, record.attempts, round(record.seconds, 1)])
+        print(f'Results saved to {path}')
+    except OSError as error:
+        print(f'Could not save results: {error}')
+
 def main():
     # Optional path argument lets you run this without building the workspace
     parser = argparse.ArgumentParser()
@@ -430,6 +471,7 @@ def main():
             print(f'No stop named "{args.stop}". Choose from: {names}')
             return 1
 
+    started = datetime.now()
     rclpy.init(signal_handler_options = SignalHandlerOptions.NO)
     manager = TourManager()
     try:
@@ -454,7 +496,9 @@ def main():
         # Find where the robot is: a tag if one is in view, otherwise the starting pose if
         # it fits the map, otherwise explore until one of those works.
         localizer = TagLocalizer(manager, config_path)
+        localize_start = time.monotonic()
         localizer.localize(allow_moving = args.send)
+        localize_seconds = time.monotonic() - localize_start
 
         # At each stop, use that stop's tag to fix any drift
         def arrive(stop):
@@ -495,10 +539,13 @@ def main():
                 print('(dry run: add --send to drive there)')
                 return 0
             
+            began = time.monotonic()
             outcome = manager.go_to(goal)
             print(f'Result: {outcome.name}')
             if outcome == StopOutcome.SUCCEEDED:
                 manager.on_arrival(stop)
+            record = StopRecord(stop['name'], outcome, time.monotonic() - began, 1)
+            save_results('guide', started, [record], manager.battery, localize_seconds)
             return EXIT_CODES[outcome]
 
         if args.tour:
@@ -529,6 +576,7 @@ def main():
             records = manager.run_tour(stops, frame_id, order, skipped,
                                        args.retries, args.return_to_start)
             print_summary(records)
+            save_results('tour', started, records, manager.battery, localize_seconds)
             return 0 if all(r.outcome == StopOutcome.SUCCEEDED for r in records) else 1
 
         return 0
