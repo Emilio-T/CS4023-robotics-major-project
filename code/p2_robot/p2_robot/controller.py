@@ -6,12 +6,13 @@
 
 import rclpy
 from rclpy.node import Node
-from rclpy.qos import qos_profile_sensor_data
+from rclpy.qos import qos_profile_sensor_data, DurabilityPolicy, QoSProfile, ReliabilityPolicy
 
 from geometry_msgs.msg import TwistStamped
 from sensor_msgs.msg import LaserScan
 from irobot_create_msgs.msg import HazardDetection, HazardDetectionVector
 from nav_msgs.msg import Odometry
+from action_msgs.msg import GoalStatus, GoalStatusArray
 
 from p2_robot.behaviors import TICK_DT, Command, RobotState, default_behaviors
 
@@ -27,6 +28,9 @@ class RobotController(Node):
         self.odom_sub = self.create_subscription(Odometry, '/odom', self.odom_callback, 10)
         self.teleop_sub = self.create_subscription(TwistStamped, '/teleop_cmd_vel', self.teleop_callback, 10)
         self.nav2_sub = self.create_subscription(TwistStamped, '/cmd_vel_nav2', self.nav2_callback, 10)
+        # Nav2's goal status tells us when it is working on a goal
+        status_qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE, durability=DurabilityPolicy.TRANSIENT_LOCAL)
+        self.nav2_status_sub = self.create_subscription(GoalStatusArray, '/navigate_to_pose/_action/status', self.nav2_status_callback, status_qos)
         
         #sensor states
         self.state = RobotState()
@@ -73,6 +77,14 @@ class RobotController(Node):
         """Store Nav2's latest command. FollowNav2 passes it on to the motors."""
         self.state.nav2_cmd = (msg.twist.linear.x, msg.twist.angular.z)
         self.state.last_nav2_time = self.now_sec()
+
+    def nav2_status_callback(self, msg):
+        """Nav2 is navigating if any of its navigate_to_pose goals is executing."""
+        navigating = False
+        for goal in msg.status_list:
+            if goal.status == GoalStatus.STATUS_EXECUTING:
+                navigating = True
+        self.state.nav2_navigating = navigating
 
     def odom_callback(self, msg):
         """Track position, used to tell if the robot is stuck."""

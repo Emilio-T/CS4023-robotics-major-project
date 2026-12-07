@@ -1,13 +1,7 @@
-# Reactive layer of our hybrid architecture.
-#
-# Nav2 (the deliberative layer) plans the route and sends its speed commands to
-# /cmd_vel_nav2. The controller runs these behaviors in priority order every tick
-# and the first one that returns a Command drives the robot. FollowNav2 is last,
-# so Nav2 drives unless something more urgent takes over.
-#
-# Escape and avoid only run when the robot is "stuck": Nav2 has been trying to
-# drive for STUCK_TIME seconds but the robot has not moved. That way they do not
-# fight Nav2 when it drives close to walls on purpose (hallways, tour stops).
+# Nav2 plans the route and sends its commands to /cmd_vel_nav2. The controller
+# runs these behaviors in priority order every tick and the first one that
+# returns a command drives the robot. FollowNav2 is last, so Nav2 drives unless
+# something more urgent takes over.
 
 import math 
 import random
@@ -28,6 +22,8 @@ TELEOP_TIMEOUT = 0.5 # s before a keyboard command goes stale
 NAV2_TIMEOUT = 0.3 # s before a Nav2 command goes stale
 STUCK_TIME = 6.0 # s Nav2 can try to drive without the robot moving before we call it stuck
 STUCK_DISTANCE = 0.05 # m the robot has to move to count as making progress
+STEP_AWAY_DISTANCE = 0.25 # m to drive forward after an escape or avoid turn
+STEP_AWAY_SPEED = 0.10 # m/s
 SYMMETRY_TOLERANCE = 0.20 # m, left/right difference for "symmetric"
 TICK_DT = 0.05 # s, control loop period (20 Hz)
 
@@ -64,10 +60,9 @@ def get_average_range(scan, start_angle, end_angle):
     return sum(values) / len(values)
 
 def get_min_range(scan, start_angle, end_angle):
-    """Closest lidar reading between two robot angles (radians), or inf if none.
-    We use the closest reading instead of the average for the sectors because thin
-    things like chair legs only hit a few beams. The average of a sector with chair
-    legs in it is mostly the far wall behind them, so the legs got missed."""
+    """Closest lidar reading between two robot angles, or inf if none.
+    Use the closest reading instead of the average for the sectors because thin
+    objects like chair legs only hit a few beams."""
     if scan is None:
         return math.inf
 
@@ -105,6 +100,7 @@ class RobotState:
         # Nav2 states - /cmd_vel_nav2
         self.nav2_cmd = None
         self.last_nav2_time = None
+        self.nav2_navigating = False # True while Nav2 is working on a goal
 
         # Movement states (from /odom), used to tell if the robot is stuck
         self.x = None
@@ -145,13 +141,29 @@ class RobotState:
         self.progress_time = self.now
 
     def update_stuck(self):
-        """Stuck = Nav2 has been trying to drive for STUCK_TIME without the robot moving."""
+        """Stuck = Nav2 has had a goal for STUCK_TIME without the robot moving."""
         if self.x is None:
             self.stuck = False
             return
-        if not self.nav2_active():
+        if not self.nav2_navigating:
             self.reset_progress()
         self.stuck = self.now - self.progress_time > STUCK_TIME
+
+
+def step_forward(state, remaining):
+    """One tick of driving forward out of a tight spot after an escape or avoid turn."""
+    if state.center < OBSTACLE_DISTANCE:
+        state.reset_progress()
+        return 0.0, Command(message = 'front blocked, not stepping forward')
+
+    # Decrement by how far it should have moved
+    remaining -= STEP_AWAY_SPEED * TICK_DT
+
+    if remaining <= 0.0:
+        state.reset_progress() # Give Nav2 a fresh STUCK_TIME from the new spot
+        return 0.0, Command(message = 'stepped forward')
+
+    return remaining, Command(STEP_AWAY_SPEED, 0.0)
 
 
 class Behavior:
@@ -206,6 +218,7 @@ class SymmetricEscape(Behavior):
         self.escaping = False
         self.escape_remaining = 0.0
         self.escape_direction = 1.0
+        self.step_remaining = 0.0 # m left to drive forward after the turn
     
     def triggered(self, state):
         if not state.stuck: # Let Nav2 handle it unless it is stuck
@@ -218,6 +231,10 @@ class SymmetricEscape(Behavior):
         return abs(state.left - state.right) < SYMMETRY_TOLERANCE
     
     def step(self, state):
+        if self.step_remaining > 0.0: # Turned around, now drive forward a little
+            self.step_remaining, cmd = step_forward(state, self.step_remaining)
+            return cmd
+
         message = '' # Blank message as a placeholder
 
         if not self.escaping:
@@ -246,6 +263,7 @@ class SymmetricEscape(Behavior):
         if self.escape_remaining <= 0.0: # End the escape
             self.escaping = False    
             state.reset_progress() # Give Nav2 a fresh STUCK_TIME to find a new route
+            self.step_remaining = STEP_AWAY_DISTANCE # Then drive out of the tight spot
 
             return Command(message = 'escape complete')
 
@@ -258,12 +276,19 @@ class AsymmetricAvoid(Behavior):
 
     def __init__(self):
         self.avoiding = False
+        self.step_remaining = 0.0 # m left to drive forward after the turn
 
     def step(self, state):
+        if self.step_remaining > 0.0: # Turned away, now drive forward a little
+            self.step_remaining, cmd = step_forward(state, self.step_remaining)
+            return cmd
+
         if not self.triggered(state):
             if self.avoiding: # Just finished turning away
                 self.avoiding = False
                 state.reset_progress() # Give Nav2 a fresh STUCK_TIME to find a new route
+                self.step_remaining = STEP_AWAY_DISTANCE # Then drive out of the tight spot
+                return Command(message = 'avoid complete')
             return None
 
         self.avoiding = True
