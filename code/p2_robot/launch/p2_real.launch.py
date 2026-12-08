@@ -74,7 +74,12 @@ def launch_setup(context):
     # 1. Localization (map server + AMCL), using the existing launch file
     localization = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
-            str(package_dir / 'launch' / 'tour_localization.launch.py')))
+            str(package_dir / 'launch' / 'tour_localization.launch.py')
+        ),
+        launch_arguments={
+            'use_sim_time': 'false',
+        }.items(),
+    )
 
     # 2. RViz
     rviz = IncludeLaunchDescription(
