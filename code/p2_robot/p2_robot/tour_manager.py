@@ -504,6 +504,8 @@ def main():
     parser.add_argument('stop', nargs='?', help='stop name, e.g. "Back door"')
     parser.add_argument('--config', type=Path, help='path to tour_stops.yaml')
     parser.add_argument('--send', action='store_true', help='actually drive to the stop (default is a dry run)')
+    parser.add_argument('--x', type=float, help='map-frame X coordinate for a custom goal')
+    parser.add_argument('--y', type=float, help='map-frame Y coordinate for a custom goal')   
     parser.add_argument('--list', action='store_true', help='print the stops and exit')
     parser.add_argument('--tour', action='store_true', help='visit every stop instead of one')
     parser.add_argument('--order', choices=sorted(ORDERERS), default='optimal',
@@ -512,11 +514,12 @@ def main():
     parser.add_argument('--retries', type=int, default=1, help='extra attempts for a failed stop during a tour')
     parser.add_argument('--skip-battery-check', action='store_true', help='start a tour without a battery reading')
     args = parser.parse_args()
+    has_coordinates = args.x is not None and args.y is not None
 
     if args.tour and args.stop:
         parser.error('use either a stop name or --tour, not both')
 
-    if args.send and not (args.stop or args.tour):
+    if args.send and not (args.stop or args.tour or (args.x and args.y)):
         parser.error('--send needs a stop name or --tour')
 
     config_path = args.config or (Path(get_package_share_directory('p2_robot')) / 'config' / 'tour_stops.yaml')
@@ -567,7 +570,7 @@ def main():
         localize_seconds = time.monotonic() - localize_start
 
         # Obstacles the lidar drew while the pose was still wrong are in the wrong places.
-        # Clear them so the tour is planned on a clean costmap.
+       	# Clear them so the tour is planned on a clean costmap.
         manager.clearAllCostmaps()
 
         # At each stop, use that stop's tag to fix any drift
@@ -593,6 +596,48 @@ def main():
         pose_ok = manager.pose_is_good()
         if not pose_ok:
             print('Warning: AMCL is not confident about the robot pose.')
+        # Build and navigate to a custom map-selected coordinate
+        if has_coordinates:
+            goal = PoseStamped()
+            goal.header.frame_id = frame_id
+            goal.header.stamp = manager.get_clock().now().to_msg()
+
+            goal.pose.position.x = args.x
+            goal.pose.position.y = args.y
+            goal.pose.position.z = 0.0
+
+            # Keep the robot's current heading at the destination
+            goal.pose.orientation.x = pose.orientation.x
+            goal.pose.orientation.y = pose.orientation.y
+            goal.pose.orientation.z = pose.orientation.z
+            goal.pose.orientation.w = pose.orientation.w
+
+            print(f'Summon goal: x = {args.x:.2f}, y = {args.y:.2f}')
+
+            start = build_pose_stamped(
+                pose, frame_id, manager.get_clock().now().to_msg()
+            )
+            length = manager.plan_length(start, goal)
+
+            if math.isfinite(length):
+                print(f'Planned path: {length:.1f} m')
+            else:
+                print('Nav2 could not plan a path to this location.')
+                return 1
+
+            if not args.send:
+                print('(dry run: add --send to drive there)')
+                return 0
+
+            began = time.monotonic()
+            outcome = manager.go_to(goal)
+            print(f'Summon result: {outcome.name}')
+
+            record = StopRecord(
+                'Summon location', outcome, time.monotonic() - began, 1
+            )
+            save_results('summon', started, [record], manager.battery, localize_seconds)
+            return EXIT_CODES[outcome]
 
         # Build the goal for the requested stop
         if stop is not None:

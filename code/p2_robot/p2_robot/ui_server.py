@@ -24,8 +24,8 @@ def read_output(p):
  
 class Handler(SimpleHTTPRequestHandler):
     def log_message(self, *args):
-        pass  # The page polls /status every second; do not spam the terminal
- 
+        pass
+
     def reply(self, code, data=None):
         body = json.dumps(data or {}).encode()
         self.send_response(code)
@@ -33,42 +33,78 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header('Content-Length', str(len(body)))
         self.end_headers()
         self.wfile.write(body)
- 
+
     def do_GET(self):
         if self.path != '/status':
-            return super().do_GET()  # anything else is a page file
+            return super().do_GET()
+
         running = is_running()
         code = None if running or proc is None else proc.returncode
-        self.reply(200, {'running': running, 'code': code, 'log': log[-25:]})
- 
+        self.reply(200, {
+            'running': running,
+            'code': code,
+            'log': log[-25:]
+        })
+
     def do_POST(self):
         global proc
-        # Another website cannot send this content type without our permission,
-        # so this stops other pages in your browser from driving the robot.
+
         if self.headers.get('Content-Type') != 'application/json':
             return self.reply(415)
+
         body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+
         with lock:
             if self.path == '/cancel':
                 if is_running():
-                    proc.send_signal(signal.SIGINT)  # tour_manager cancels Nav2 on SIGINT
+                    proc.send_signal(signal.SIGINT)
                 return self.reply(200)
-            if self.path != '/start':
+
+            if self.path not in ('/start', '/summon'):
                 return self.reply(404)
+
             if is_running():
                 return self.reply(409, {'error': 'already running'})
+
             cmd = [tour_manager]
-            if body.get('send'):
-                cmd.append('--send')  # without it tour_manager does a dry run
-            if body.get('tour'):
-                cmd.append('--tour')
+
+            if self.path == '/summon':
+                try:
+                    x = float(body['x'])
+                    y = float(body['y'])
+                except (KeyError, TypeError, ValueError):
+                    return self.reply(400, {
+                        'error': 'Valid X and Y coordinates required'
+                    })
+
+                cmd += ['--send', '--x', str(x), '--y', str(y)]
+
             else:
-                cmd += ['--', body.get('stop', '')]  # '--' so a name cannot act as an option
+                if body.get('send'):
+                    cmd.append('--send')
+
+                if body.get('tour'):
+                    cmd.append('--tour')
+                else:
+                    cmd += ['--', body.get('stop', '')]
+
             log.clear()
-            proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=dict(os.environ, PYTHONUNBUFFERED='1'))
-            threading.Thread(target=read_output, args=(proc,), daemon=True).start()
+            proc = subprocess.Popen(
+                cmd,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                env=dict(os.environ, PYTHONUNBUFFERED='1')
+            )
+            threading.Thread(
+                target=read_output,
+                args=(proc,),
+                daemon=True
+            ).start()
+
         self.reply(200)
- 
+
+
 def main():
     global tour_manager
     # Fails right here, with a clear error, if the workspace was not sourced.
