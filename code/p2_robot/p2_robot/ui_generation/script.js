@@ -52,14 +52,6 @@ function populateDestinations() {
     destinationSelect.dispatchEvent(new Event("change"));
 }
 
-destinationSelect.addEventListener("change", () => {
-    const stop = stops[Number(destinationSelect.value)];
-
-    locationInfo.textContent = stop
-        ? stop.description
-        : "Select a destination to view information.";
-});
-
 async function post(path, body = {}) {
     try {
         await fetch(path, {
@@ -72,12 +64,16 @@ async function post(path, body = {}) {
     }
 }
 
-startTourButton.addEventListener("click", () => post("/start", { tour: true, send: true }));
+startTourButton.addEventListener("click", () => {
+    locationInfo.textContent = "Starting the tour...";
+    post("/start", { tour: true, send: true });
+});
 
 goButton.addEventListener("click", () => {
     const stop = stops[Number(destinationSelect.value)];
 
     if (stop) {
+        locationInfo.textContent = `Navigating to ${stop.name}`;
         post("/start", { stop: stop.name, send: true });
     }
 });
@@ -114,6 +110,20 @@ async function refreshStatus() {
             navigationStatus.textContent = `Status: Stopped (exit code ${status.code})`;
         }
         logBox.textContent = status.log.join("\n");
+
+        // Take information from tour_manager.py and display it in the UI
+        for (const line of status.log) {
+            const going = line.match(/Going to '(.+?)'/);
+            const arrived = line.match(/Arrived at (.+?): /);
+            if (going) {
+                locationInfo.textContent = `Navigating to ${going[1]}`;
+            } else if (arrived) {
+                const stop = stops.find(s => s.name === arrived[1]);
+                if (stop) {
+                    locationInfo.textContent = stop.description;
+                }
+            }
+        }
         logBox.scrollTop = logBox.scrollHeight;
     } catch (error) {
         connectionStatus.textContent = "Server: Disconnected";
