@@ -1,0 +1,2 @@
+robot,run_type,started,battery_percent,localize_seconds,stop_number,stop,outcome,attempts,seconds
+snapper,guide,2026-12-08 00:18:38,32,2.3,1,Pillar next to long hallway,succeeded,1,40.7

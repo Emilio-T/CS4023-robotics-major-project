@@ -1,0 +1,1 @@
+Localized wrong at the beginning, eventually corrected itself and went to back door, got kinda far from the actual stop but still thought it was correct. correctly went to the pillar. Correctly went to the hallway, as it was trying to plan to the island, it kept getting stalled because of the hallway's narrow walls. It gave up and went to the door instead.

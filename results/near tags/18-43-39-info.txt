@@ -1,0 +1,1 @@
+started near pillar tag, when it got into hallway it stalled again when navigating to island. walls too narrow.

@@ -1,0 +1,2 @@
+took a long time to localize, eventually got it right and gave the tour. once it got to the island stop, it got too close to another robot that was charging and stalled because of [collision_monitor-17] [INFO] [1796752886.418274510] [collision_monitor]: Robot to approach for 1.200000 seconds away from collision
+ which is nav2

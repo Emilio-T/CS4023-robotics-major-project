@@ -1,0 +1,6 @@
+robot,run_type,started,battery_percent,localize_seconds,stop_number,stop,outcome,attempts,seconds
+terrapin,tour,2026-12-08 17:56:23,39,108.3,1,Back door,succeeded,1,16.6
+terrapin,tour,2026-12-08 17:56:23,39,108.3,2,Pillar next to long hallway,succeeded,1,26.2
+terrapin,tour,2026-12-08 17:56:23,39,108.3,3,End of long hallway,succeeded,1,28.9
+terrapin,tour,2026-12-08 17:56:23,39,108.3,4,Island next to door,succeeded,1,60.6
+terrapin,tour,2026-12-08 17:56:23,39,108.3,5,Front doors,stalled,1,30.2

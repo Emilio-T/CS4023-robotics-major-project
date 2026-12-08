@@ -1,0 +1,6 @@
+robot,run_type,started,battery_percent,localize_seconds,stop_number,stop,outcome,attempts,seconds
+snapper,tour,2026-12-08 18:57:04,59,50.4,1,Back door,succeeded,1,16.6
+snapper,tour,2026-12-08 18:57:04,59,50.4,2,Pillar next to long hallway,succeeded,1,26.6
+snapper,tour,2026-12-08 18:57:04,59,50.4,3,End of long hallway,stalled,1,38.3
+snapper,tour,2026-12-08 18:57:04,59,50.4,4,Island next to door,succeeded,1,37.0
+snapper,tour,2026-12-08 18:57:04,59,50.4,5,Front doors,succeeded,1,29.5

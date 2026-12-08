@@ -1,0 +1,6 @@
+robot,run_type,started,battery_percent,localize_seconds,stop_number,stop,outcome,attempts,seconds
+matamata,tour,2026-12-08 17:12:23,10,49.0,1,Back door,succeeded,1,15.3
+matamata,tour,2026-12-08 17:12:23,10,49.0,2,Pillar next to long hallway,succeeded,1,28.1
+matamata,tour,2026-12-08 17:12:23,10,49.0,3,End of long hallway,succeeded,1,34.5
+matamata,tour,2026-12-08 17:12:23,10,49.0,4,Island next to door,stalled,1,30.6
+matamata,tour,2026-12-08 17:12:23,10,49.0,5,Front doors,succeeded,1,62.8

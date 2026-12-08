@@ -1,0 +1,6 @@
+robot,run_type,started,battery_percent,localize_seconds,stop_number,stop,outcome,attempts,seconds
+galapagos,tour,2026-12-08 00:55:28,62,22.8,1,Back door,stalled,1,41.3
+galapagos,tour,2026-12-08 00:55:28,62,22.8,2,Pillar next to long hallway,stalled,1,30.5
+galapagos,tour,2026-12-08 00:55:28,62,22.8,3,End of long hallway,stalled,1,30.5
+galapagos,tour,2026-12-08 00:55:28,62,22.8,4,Island next to door,rejected,2,7.9
+galapagos,tour,2026-12-08 00:55:28,62,22.8,5,Front doors,rejected,1,0.0

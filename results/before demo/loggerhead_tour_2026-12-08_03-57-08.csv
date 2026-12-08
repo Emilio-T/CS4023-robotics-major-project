@@ -1,0 +1,6 @@
+robot,run_type,started,battery_percent,localize_seconds,stop_number,stop,outcome,attempts,seconds
+loggerhead,tour,2026-12-08 03:57:08,92,25.9,1,Back door,succeeded,1,25.1
+loggerhead,tour,2026-12-08 03:57:08,92,25.9,2,Pillar next to long hallway,succeeded,1,25.5
+loggerhead,tour,2026-12-08 03:57:08,92,25.9,3,End of long hallway,succeeded,1,31.5
+loggerhead,tour,2026-12-08 03:57:08,92,25.9,4,Island next to door,succeeded,1,52.4
+loggerhead,tour,2026-12-08 03:57:08,92,25.9,5,Front doors,succeeded,1,17.4
