@@ -1,5 +1,6 @@
 import math
 import itertools
+import random
 import time
 import argparse
 import sys
@@ -12,7 +13,9 @@ from datetime import datetime
 from enum import Enum
 from pathlib import Path
 from ament_index_python.packages import get_package_share_directory
+from builtin_interfaces.msg import Duration
 from geometry_msgs.msg import PoseStamped, PoseWithCovarianceStamped
+from irobot_create_msgs.msg import AudioNote, AudioNoteVector
 from lifecycle_msgs.srv import GetState
 from sensor_msgs.msg import BatteryState
 from std_srvs.srv import Empty
@@ -40,6 +43,10 @@ MAX_OPTIMAL_STOPS = 8
 STALL_TIMEOUT = 30.0       # seconds without STALL_MIN_PROGRESS of progress
 STALL_MIN_PROGRESS = 0.25  # meters closer to the goal that counts as progress
 MAX_RECOVERIES = 3         # give up after Nav2 has run this many recovery behaviors
+
+STOP_PAUSE = .5       # seconds to stand still at a stop before talking
+CHATTER_SECONDS = 3.0  # seconds of beeping at each stop
+SWAY_ANGLE = math.radians(20)  # how far to turn left and right while talking (0 = stand still)
  
 START = 'start'  # key for the robot's starting pose in the leg-length table
 
@@ -145,6 +152,13 @@ def wait_until_active(manager, name, timeout=30):
     finally:
         manager.destroy_client(client)
 
+def make_note(frequency, seconds):
+    """Makes One beep A frequency of 0 is silent"""
+    note = AudioNote()
+    note.frequency = frequency
+    note.max_runtime = Duration(sec = int(seconds), nanosec = int((seconds - int(seconds)) * 1e9))
+    return note
+
 def default_on_arrival(stop):
     """Called after each successful stop"""
     print(f"  Arrived at {stop['name']}: {stop.get('presentation_text', '')}")
@@ -200,6 +214,7 @@ class TourManager(BasicNavigator):
         self.create_subscription(PoseWithCovarianceStamped, '/amcl_pose', self.on_pose, qos)
         self.battery = None  # it reports back as a fraction 0.0 - 1.0
         self.create_subscription(BatteryState, '/battery_state', self.on_battery, qos_profile_sensor_data)
+        self.audio_pub = self.create_publisher(AudioNoteVector, '/cmd_audio', 10)
 
     def on_pose(self, msg):
         self.pose = msg.pose.pose
@@ -258,6 +273,57 @@ class TourManager(BasicNavigator):
         x_std, y_std, yaw_std = spread
         return (x_std <= POSE_MAX_STD_M and y_std <= POSE_MAX_STD_M
                 and yaw_std <= POSE_MAX_STD_DEG)
+
+    def wait(self, seconds):
+        """Stand still for this many seconds"""
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            rclpy.spin_once(self, timeout_sec = 0.1)
+
+    def chatter(self, seconds = CHATTER_SECONDS):
+        """Series of random beeps to simulate talking"""
+        notes = []
+        used = 0.0
+        while used < seconds:
+            choice = random.random()
+            if choice < 0.55:
+                length = random.uniform(0.04, 0.12)
+                notes.append(make_note(random.randint(700, 2200), length))
+            elif choice < 0.80:
+                start = random.randint(600, 1600)
+                step = random.choice([80, -80])
+                length = 0.0
+                for i in range(6):
+                    notes.append(make_note(start + i * step, 0.03))
+                    length += 0.03
+            else:
+                # a pause between beeps
+                length = random.uniform(0.1, 0.3)
+                notes.append(make_note(0, length))
+            used += length
+
+        msg = AudioNoteVector()
+        msg.append = False
+        msg.notes = notes
+        self.audio_pub.publish(msg)
+        self.sway(used)
+
+    def sway(self, seconds):
+        """Turn a little left and right for about this many seconds, ending facing the
+        same way it started."""
+        if SWAY_ANGLE == 0:
+            self.wait(seconds)
+            return
+        end = time.monotonic() + seconds
+        direction = 1
+        while time.monotonic() < end:
+            for angle in (direction * SWAY_ANGLE, -direction * SWAY_ANGLE):
+                if not self.spin(angle, 5):
+                    self.wait(end - time.monotonic())
+                    return
+                while not self.isTaskComplete():
+                    pass
+            direction = -direction
 
     def go_to(self, goal, timeout = GOAL_TIMEOUT, stall_timeout = STALL_TIMEOUT, max_recoveries = MAX_RECOVERIES):
         """Send a goal, print progress, and return Nav2's TaskResult."""
@@ -508,6 +574,8 @@ def main():
         def arrive(stop):
             default_on_arrival(stop)
             localizer.check_at_stop()
+            manager.wait(STOP_PAUSE)
+            manager.chatter(CHATTER_SECONDS)
         manager.on_arrival = arrive
 
         # Get the robot's current predicted position
@@ -546,9 +614,10 @@ def main():
             began = time.monotonic()
             outcome = manager.go_to(goal)
             print(f'Result: {outcome.name}')
+            # Do not include talking/stop time in the final CSVs
+            record = StopRecord(stop['name'], outcome, time.monotonic() - began, 1)
             if outcome == StopOutcome.SUCCEEDED:
                 manager.on_arrival(stop)
-            record = StopRecord(stop['name'], outcome, time.monotonic() - began, 1)
             save_results('guide', started, [record], manager.battery, localize_seconds)
             return EXIT_CODES[outcome]
 
