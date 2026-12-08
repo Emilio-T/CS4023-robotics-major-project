@@ -25,6 +25,9 @@ STUCK_DISTANCE = 0.05 # m the robot has to move to count as making progress
 STEP_AWAY_DISTANCE = 0.25 # m to drive forward after an escape or avoid turn
 STEP_AWAY_SPEED = 0.10 # m/s
 SYMMETRY_TOLERANCE = 0.20 # m, left/right difference for "symmetric"
+AVOID_DISTANCE = 0.35 # m, asymmetric avoid only triggers this close
+AVOID_RELEASE_MARGIN = 0.15 # m, once avoiding, keep going until the clearance is this much past AVOID_DISTANCE
+AVOID_MAX_TIME = 3.0 # s, longest a single avoid turn can last
 TICK_DT = 0.05 # s, control loop period (20 Hz)
 
 @dataclass
@@ -276,6 +279,7 @@ class AsymmetricAvoid(Behavior):
 
     def __init__(self):
         self.avoiding = False
+        self.started = 0.0 # when the current avoid turn began
         self.step_remaining = 0.0 # m left to drive forward after the turn
 
     def step(self, state):
@@ -291,7 +295,9 @@ class AsymmetricAvoid(Behavior):
                 return Command(message = 'avoid complete')
             return None
 
-        self.avoiding = True
+        if not self.avoiding:
+            self.avoiding = True
+            self.started = state.now
         turn = AVOID_TURN_SPEED
 
         # Send the command to turn
@@ -300,6 +306,11 @@ class AsymmetricAvoid(Behavior):
     def triggered(self, state):
         if not self.avoiding and not state.stuck: # Let Nav2 handle it unless it is stuck
             return False
+        if self.avoiding and state.now - self.started > AVOID_MAX_TIME:
+            return False # Never spin for long, hand back to Nav2
+        limit = AVOID_DISTANCE
+        if self.avoiding:
+            limit += AVOID_RELEASE_MARGIN
         if min(state.left, state.center, state.right) > OBSTACLE_DISTANCE:
             return False
         if abs(state.left-state.right) < SYMMETRY_TOLERANCE:

@@ -164,7 +164,7 @@ local_costmap:
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
         cost_scaling_factor: 4.0
-        inflation_radius: 0.3
+        inflation_radius: 0.45
       # p2_robot change: a flat (2D) obstacle layer instead of the 3D voxel layer. The robot's
       # odometry height drifts a little below 0, and the voxel layer then can't clear old obstacles.
       obstacle_layer:
@@ -234,7 +234,7 @@ global_costmap:
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
         cost_scaling_factor: 4.0
-        inflation_radius: 0.3
+        inflation_radius: 0.45
       always_send_full_costmap: true
 
 planner_server:
