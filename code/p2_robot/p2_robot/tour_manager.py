@@ -396,7 +396,7 @@ def print_summary(records):
     print(f'{done}/{len(records)} succeeded.')
 
 def robot_name():
-    """The turtle's name (e.g. 'hawksbill'), looked up from the robot's IP in ROS_DISCOVERY_SERVER."""
+    """Return the turtle's name"""
     for entry in os.environ.get('ROS_DISCOVERY_SERVER', '').split(';'):
         if entry:
             ip = entry.split(':')[0]
@@ -407,7 +407,7 @@ def robot_name():
     return 'turtlebot'
 
 def results_folder():
-    """The results folder at the top of the repo (the folder with .git), or ./results."""
+    """The results folder at the top of the repo, or ./results."""
     for folder in Path(__file__).resolve().parents:
         if (folder / '.git').exists():
             return folder / 'results'
@@ -499,6 +499,10 @@ def main():
         localize_start = time.monotonic()
         localizer.localize(allow_moving = args.send)
         localize_seconds = time.monotonic() - localize_start
+
+        # Obstacles the lidar drew while the pose was still wrong are in the wrong places.
+        # Clear them so the tour is planned on a clean costmap.
+        manager.clearAllCostmaps()
 
         # At each stop, use that stop's tag to fix any drift
         def arrive(stop):

@@ -39,6 +39,14 @@ EXPLORE_SPEED = 0.15     # m/s
 WALL_MARGIN = 0.6        # m, don't drive closer to a wall than this
 HELP_EVERY = 3           # ask a person for help every this many exploring rounds
 
+# Using tags the robot sees while driving
+WATCH_EVERY = 0.3
+WATCH_WINDOW = 2.0       # s, a tag has to be seen MIN_SIGHTINGS times within this to be used
+CORRECT_EVERY = 10.0
+MIN_CORRECTION = 0.3     # m, only fix the pose if AMCL is off by more than this
+MIN_CORRECTION_YAW = math.radians(10)  # or if its heading is off by more than this
+TAG_FIT_THRESHOLD = 0.40
+
 
 class TagLocalizer:
     """Uses the ArUco tags to tell AMCL where the robot is."""
@@ -56,6 +64,8 @@ class TagLocalizer:
         self.camera_size = None
         self.looking = False
         self.sightings = []
+        self.last_watch = 0.0
+        self.last_correction = 0.0
         self.scan = None
         self.wall_distance = None  # distance (in cells) from each map cell to the nearest wall
         self.map_info = None
@@ -94,9 +104,14 @@ class TagLocalizer:
         self.map_info = msg.info
 
     def read_image(self, msg):
-        # Only do the tag detection while we are looking for tags.
-        if not self.looking or self.camera_matrix is None:
+        # While looking for a tag, use every picture. Otherwise only check one now and then,
+        # so a tag the robot drives past can still fix the pose.
+        if self.camera_matrix is None:
             return
+        if not self.looking:
+            if time.monotonic() - self.last_watch < WATCH_EVERY:
+                return
+            self.last_watch = time.monotonic()
         frame = cv2.imdecode(np.frombuffer(msg.data, dtype=np.uint8), cv2.IMREAD_COLOR)
         if frame is None:
             return
@@ -112,7 +127,10 @@ class TagLocalizer:
                                self.marker_size)
         for tag_id, position, facing in found:
             self.sightings.append({'id': tag_id, 'position': position, 'facing': facing,
-                                   'frame': msg.header.frame_id, 'stamp': msg.header.stamp})
+                                   'frame': msg.header.frame_id, 'stamp': msg.header.stamp,
+                                   'seen': time.monotonic()})
+        if not self.looking and found:
+            self.correct_while_driving()
 
     def look_for_tag(self, seconds=LOOK_TIME):
         """Watch the camera for a few seconds. Return the known tag seen the most
@@ -133,10 +151,14 @@ class TagLocalizer:
             rclpy.spin_once(self.node, timeout_sec=0.05)
         self.looking = False
 
+        return self.best_tag(self.sightings)
+
+    def best_tag(self, sightings):
+        """The known tag seen the most (at least MIN_SIGHTINGS times), averaged, or None."""
         # Group what we saw by tag id, in the robot's base_link frame.
         seen = {}
         unknown = set()
-        for sighting in self.sightings:
+        for sighting in sightings:
             tag_id = sighting['id']
             if tag_id not in self.tag_poses:
                 unknown.add(tag_id)
@@ -170,12 +192,19 @@ class TagLocalizer:
         return {'id': best_id, 'base': tags.average(poses), 'stamp': seen[best_id][-1][1]}
 
     def set_pose_from_tag(self, tag):
-        """Work out the robot pose from a tag and send it to AMCL as its new pose."""
+        """Work out the robot pose from a tag and send it to AMCL as its new pose, but only
+        if the lidar scan fits the map at that pose. Returns True if the pose was sent."""
         spot = self.tag_poses[tag['id']]
         x, y, yaw = tags.robot_pose_from_tag((spot['x'], spot['y'], spot['yaw']), tag['base'])
         distance = math.hypot(tag['base'][0], tag['base'][1])
         print(f"  Saw tag {tag['id']} {distance:.2f} m away. Robot is at x {x:.2f}, y {y:.2f},"
               f' heading {math.degrees(yaw):.0f} deg.')
+
+        # Only trust the tag if the lidar agrees with it, a bad reading can't make things worse
+        fit = self.scan_fit((x, y, yaw))
+        if fit is not None and fit < TAG_FIT_THRESHOLD:
+            print(f'  The map does not match this tag (scan fit {fit * 100:.0f}%), ignoring it.')
+            return False
 
         msg = PoseWithCovarianceStamped()
         msg.header.frame_id = 'map'
@@ -189,6 +218,40 @@ class TagLocalizer:
         msg.pose.covariance[7] = 0.15 ** 2
         msg.pose.covariance[35] = math.radians(10) ** 2
         self.pose_pub.publish(msg)
+        return True
+
+    def correct_while_driving(self):
+        """Moves AMCL to the tag's pose if AMCL has drifted and the map agrees with the tag."""
+        if self.wall_distance is None or self.scan is None:
+            return  # can't check the tag against the map yet (and can't wait inside a callback)
+
+        # keep sightings from the last couple of seconds
+        recent = []
+        for sighting in self.sightings:
+            if time.monotonic() - sighting['seen'] < WATCH_WINDOW:
+                recent.append(sighting)
+        self.sightings = recent
+
+        if time.monotonic() - self.last_correction < CORRECT_EVERY:
+            return
+        tag = self.best_tag(self.sightings)
+        if tag is None:
+            return
+
+        # Nothing to fix if AMCL already agrees with the tag
+        spot = self.tag_poses[tag['id']]
+        x, y, yaw = tags.robot_pose_from_tag((spot['x'], spot['y'], spot['yaw']), tag['base'])
+        current = self.robot_pose()
+        if current is not None:
+            off = math.hypot(x - current[0], y - current[1])
+            turned = abs(tags.wrap(yaw - current[2]))
+            if off < MIN_CORRECTION and turned < MIN_CORRECTION_YAW:
+                return
+
+        print('Tag seen while driving:')
+        if self.set_pose_from_tag(tag):
+            self.last_correction = time.monotonic()
+            self.sightings = []
 
     def turn(self, angle):
         """Turn in place with Nav2's spin behavior. Returns True if the turn finished."""
@@ -213,8 +276,7 @@ class TagLocalizer:
         for turn in range(turns + 1):
             print('Looking for a tag...')
             tag = self.look_for_tag()
-            if tag is not None:
-                self.set_pose_from_tag(tag)
+            if tag is not None and self.set_pose_from_tag(tag):
                 return 'tag'
             # No tag here. AMCL might already be right, so check it against the map
             # before turning any more. Returns 'map' if it fits.
@@ -234,8 +296,7 @@ class TagLocalizer:
         if tag is None:
             print('  No tag in view here, keeping the current pose.')
             return False
-        self.set_pose_from_tag(tag)
-        return True
+        return self.set_pose_from_tag(tag)
 
     def check_at_stop(self):
         """Called when the robot reaches a stop. Fix drift with the stop's tag if it is
@@ -265,9 +326,10 @@ class TagLocalizer:
         yaw = 2 * math.atan2(pose.orientation.z, pose.orientation.w)
         return pose.position.x, pose.position.y, yaw
 
-    def scan_fit(self):
-        """Lay the latest lidar scan over the map at AMCL's pose and return the fraction
-        of lidar points that land on a map wall, or None if it can't check."""
+    def scan_fit(self, pose=None):
+        """Lay the latest lidar scan over the map at the given pose and return
+        the fraction of lidar points that land on a map wall, or None if
+        it can't check."""
         # Wait a few seconds for the map and a scan if we don't have them yet
         deadline = time.monotonic() + 5
         while self.wall_distance is None or self.scan is None:
@@ -276,7 +338,9 @@ class TagLocalizer:
                 return None
             rclpy.spin_once(self.node, timeout_sec=0.1)
 
-        robot = self.robot_pose()
+        robot = pose  # a pose to check, or AMCL's pose if none was given
+        if robot is None:
+            robot = self.robot_pose()
         if robot is None:
             return None
         robot_x, robot_y, robot_yaw = robot
@@ -419,14 +483,21 @@ class TagLocalizer:
         print('Starting pose does not fit the map. Exploring to find where I am...')
         self.reinitialize_amcl()
         passes = 0
+
+        # Turn a full circle before driving. AMCL updates every few degrees of turning,
+        # so this gives it a lot of looks without leaving the spot.
+        print('Turning a full circle so AMCL can look around...')
+        for i in range(4):
+            self.turn(math.pi / 2)
+        if self.pose_verified():
+            passes = 1
+            print(f'  AMCL passed the check ({passes}/{FIT_PASSES}).')
         explore_round = 0
         while True:
             explore_round += 1
             self.drive_to_open_space(avoid_behind=explore_round > 1)
-            result = self.turn_and_look(True, check_map=True)
-            if result == 'tag':
-                return True
-            if result == 'map':
+            # A tag seen while driving will still fixes the pose.
+            if self.pose_verified():
                 passes += 1
                 print(f'  AMCL passed the check ({passes}/{FIT_PASSES}).')
                 if passes >= FIT_PASSES:

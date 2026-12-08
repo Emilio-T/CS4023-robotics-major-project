@@ -159,24 +159,24 @@ local_costmap:
                   [ 0.134,  0.134]]"
       # p2_robot change: was ["static_layer", "voxel_layer", "inflation_layer"].
       # Without the static map here, a wrong AMCL guess can't put fake walls on top of the
-      # robot and block turns. Real obstacles still come from the lidar (voxel_layer).
-      plugins: ["voxel_layer", "inflation_layer"]
+      # robot and block turns. Real obstacles still come from the lidar.
+      plugins: ["obstacle_layer", "inflation_layer"]
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
         cost_scaling_factor: 4.0
         inflation_radius: 0.3
-      voxel_layer:
-        plugin: "nav2_costmap_2d::VoxelLayer"
+      # p2_robot change: a flat (2D) obstacle layer instead of the 3D voxel layer. The robot's
+      # odometry height drifts a little below 0, and the voxel layer then can't clear old obstacles.
+      obstacle_layer:
+        plugin: "nav2_costmap_2d::ObstacleLayer"
         enabled: true
-        publish_voxel_map: true
-        origin_z: 0.0
-        z_resolution: 0.05
-        z_voxels: 16
-        max_obstacle_height: 2.0
-        mark_threshold: 0
         observation_sources: scan
         scan:
           topic: scan
+          # p2_robot change: lidar points below min_obstacle_height (default 0.0) are thrown away,
+          # and the odometry height drifts a little below 0. It's why we kept getting the out of bounds spam in the
+          # terminal log.
+          min_obstacle_height: -1.0
           max_obstacle_height: 2.0
           clearing: true
           marking: true
@@ -217,6 +217,9 @@ global_costmap:
         observation_sources: scan
         scan:
           topic: scan
+          # p2_robot change: lidar points below min_obstacle_height (default 0.0) are thrown away,
+          # and the odometry height drifts a little below 0. It's why we kept getting the out of bounds spam in the
+          min_obstacle_height: -1.0
           max_obstacle_height: 2.0
           clearing: true
           marking: true
