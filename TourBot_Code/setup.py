@@ -18,7 +18,6 @@ setup(
         (os.path.join('share', package_name, 'config'),
             ['config/tour_stops.yaml', 'config/nav2.yaml',
              'config/localization.yaml', 'config/nav_to_pose_bt.xml']),
-        (os.path.join('share', package_name, 'worlds'), glob('worlds/*.sdf')),
         (os.path.join('share', package_name, 'ui_generation'),
             ['tourbot/ui_generation/index.html',
             'tourbot/ui_generation/script.js',
@@ -30,7 +29,6 @@ setup(
     entry_points={
         'console_scripts': [
             'controller = tourbot.controller:main',
-            'tour_console = tourbot.tour_console:main',
             'tour_manager = tourbot.tour_manager:main',
             'ui_server = tourbot.ui_server:main',
         ],

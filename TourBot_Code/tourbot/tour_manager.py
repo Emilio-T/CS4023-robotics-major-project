@@ -29,7 +29,7 @@ from tourbot.tag_localizer import TagLocalizer
 
 GOAL_TIMEOUT = 240  # seconds before giving up on a goal
 
-# Localization is "good" when AMCL's spread is at or below these (same as tour_console.py)
+# Localization is "good" when AMCL's spread is at or below these
 POSE_MAX_STD_M = 0.5
 POSE_MAX_STD_DEG = 20.0
  
