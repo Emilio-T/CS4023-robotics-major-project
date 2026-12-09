@@ -14,7 +14,7 @@ from irobot_create_msgs.msg import HazardDetection, HazardDetectionVector
 from nav_msgs.msg import Odometry
 from action_msgs.msg import GoalStatus, GoalStatusArray
 
-from p2_robot.behaviors import TICK_DT, Command, RobotState, default_behaviors
+from tourbot.behaviors import TICK_DT, Command, RobotState, default_behaviors
 
 class RobotController(Node):
 

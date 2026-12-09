@@ -36,11 +36,11 @@
         <ReactiveFallback name="RecoveryFallback">
           <GoalUpdated/>
           <RoundRobin name="RecoveryActions">
-            <!-- p2_robot change: only the local costmap is cleared -->
+            <!-- tourbot change: only the local costmap is cleared -->
             <ClearEntireCostmap name="ClearLocalCostmap-Subtree" service_name="local_costmap/clear_entirely_local_costmap"/>
             <Spin spin_dist="1.57" error_code_id="{spin_error_code}"/>
             <Wait wait_duration="5.0"/>
-            <!-- p2_robot change: BackUp removed -->
+            <!-- tourbot change: BackUp removed -->
           </RoundRobin>
         </ReactiveFallback>
       </Sequence>

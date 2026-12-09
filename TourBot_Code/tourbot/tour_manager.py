@@ -25,7 +25,7 @@ from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy, qos_profi
 from rclpy.signals import SignalHandlerOptions
 from nav2_simple_commander.robot_navigator import BasicNavigator, TaskResult
 
-from p2_robot.tag_localizer import TagLocalizer
+from tourbot.tag_localizer import TagLocalizer
 
 GOAL_TIMEOUT = 240  # seconds before giving up on a goal
 
@@ -522,7 +522,7 @@ def main():
     if args.send and not (args.stop or args.tour or (args.x and args.y)):
         parser.error('--send needs a stop name or --tour')
 
-    config_path = args.config or (Path(get_package_share_directory('p2_robot')) / 'config' / 'tour_stops.yaml')
+    config_path = args.config or (Path(get_package_share_directory('tourbot')) / 'config' / 'tour_stops.yaml')
 
     frame_id, stops = load_stops(config_path)
     print(f'Loaded {len(stops)} stops in frame "{frame_id}":')

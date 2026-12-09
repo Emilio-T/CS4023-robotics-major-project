@@ -108,7 +108,7 @@ class Handler(SimpleHTTPRequestHandler):
 def main():
     global tour_manager
     # Fails right here, with a clear error, if the workspace was not sourced.
-    tour_manager = os.path.join(get_package_prefix('p2_robot'), 'lib', 'p2_robot', 'tour_manager')
+    tour_manager = os.path.join(get_package_prefix('tourbot'), 'lib', 'tourbot', 'tour_manager')
     print(f'ui_server will run: {tour_manager}')
     directory = sys.argv[1]
     port = int(sys.argv[2]) if len(sys.argv) > 2 else 8000

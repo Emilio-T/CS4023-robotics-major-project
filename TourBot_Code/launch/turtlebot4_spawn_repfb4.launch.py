@@ -76,9 +76,9 @@ def generate_launch_description():
         'irobot_create_gz_bringup')
 
     # Paths
-    pkg_p2_robot = get_package_share_directory('p2_robot')
+    pkg_tourbot = get_package_share_directory('tourbot')
     turtlebot4_ros_gz_bridge_launch = PathJoinSubstitution(
-        [pkg_p2_robot, 'launch', 'ros_gz_bridge_repfb4.launch.py'])
+        [pkg_tourbot, 'launch', 'ros_gz_bridge_repfb4.launch.py'])
     rviz_launch = PathJoinSubstitution(
         [pkg_turtlebot4_viz, 'launch', 'view_navigation.launch.py'])
     turtlebot4_node_launch = PathJoinSubstitution(
@@ -175,7 +175,7 @@ def generate_launch_description():
         ),
 
         Node(
-            package='p2_robot',
+            package='tourbot',
             executable='gz_odom_bridge',
             name='gz_odom_bridge',
             output='screen',

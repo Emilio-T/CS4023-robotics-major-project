@@ -1,6 +1,6 @@
-# Adapted from p2_real.launch.py
+# Adapted from tourbot_real.launch.py
 # 
-# Runs the p2_robot controller on a real-world TurtleBot 4.
+# Runs the tourbot controller on a real-world TurtleBot 4.
 import math
 import shlex
 import tempfile
@@ -67,7 +67,7 @@ def nav2_params_with_bt(package_dir):
 
 def launch_setup(context):
     # Directories
-    package_dir = Path(get_package_share_directory('p2_robot'))
+    package_dir = Path(get_package_share_directory('tourbot'))
     navigation_dir = Path(get_package_share_directory('turtlebot4_navigation'))
     viz_dir = Path(get_package_share_directory('turtlebot4_viz'))
 
@@ -120,7 +120,7 @@ def launch_setup(context):
         TimerAction(period=NAV2_DELAY, actions=[nav2]),
         # Reactive layer: passes Nav2's commands to the motors unless a higher-priority
         # behavior (bump, keyboard, escape) takes over.
-        Node(package='p2_robot', executable='controller', name='controller',
+        Node(package='tourbot', executable='controller', name='controller',
              output='screen', condition=IfCondition(LaunchConfiguration('controller'))),
     ]
 
@@ -128,7 +128,7 @@ def launch_setup(context):
     tour_args = LaunchConfiguration('tour_args').perform(context).strip()
     if tour_args:
         tour_manager = ExecuteProcess(
-            cmd=['ros2', 'run', 'p2_robot', 'tour_manager'] + shlex.split(tour_args),
+            cmd=['ros2', 'run', 'tourbot', 'tour_manager'] + shlex.split(tour_args),
             output='screen')
         actions.append(TimerAction(period=TOUR_MANAGER_DELAY, actions=[tour_manager]))
 
@@ -136,7 +136,7 @@ def launch_setup(context):
     if LaunchConfiguration('ui').perform(context) == 'true':
         port = LaunchConfiguration('ui_port').perform(context)
         actions.append(
-            Node(package='p2_robot', executable='ui_server', name='ui_server',
+            Node(package='tourbot', executable='ui_server', name='ui_server',
                  output='screen',
                  arguments=[str(package_dir / 'ui_generation'), port]))
         if LaunchConfiguration('open_browser').perform(context) == 'true':

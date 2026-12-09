@@ -8,7 +8,7 @@ from launch.substitutions import LaunchConfiguration
 
 
 def generate_launch_description():
-    package_dir = Path(get_package_share_directory('p2_robot'))
+    package_dir = Path(get_package_share_directory('tourbot'))
     navigation_dir = Path(get_package_share_directory('turtlebot4_navigation'))
 
     localization = IncludeLaunchDescription(

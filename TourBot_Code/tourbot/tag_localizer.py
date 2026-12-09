@@ -15,7 +15,7 @@ from rclpy.time import Time
 from sensor_msgs.msg import CameraInfo, CompressedImage, LaserScan
 from std_srvs.srv import Empty
 from tf2_ros import Buffer, TransformException, TransformListener
-from p2_robot import tags
+from tourbot import tags
 
 IMAGE_TOPIC = '/oakd/rgb/preview/image_raw/compressed'
 CAMERA_INFO_TOPIC = '/oakd/rgb/preview/camera_info'

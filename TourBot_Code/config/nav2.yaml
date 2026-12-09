@@ -1,4 +1,4 @@
-# Copy of turtlebot4_navigation/config/nav2.yaml with p2_robot changes marked.
+# Copy of turtlebot4_navigation/config/nav2.yaml with tourbot changes marked.
 bt_navigator:
   ros__parameters:
     enable_stamped_cmd_vel: true
@@ -42,7 +42,7 @@ controller_server:
       xy_goal_tolerance: 0.25
       yaw_goal_tolerance: 0.25
     FollowPath:
-      # p2_robot change: turn in place to face the path first, then let MPPI drive.
+      # tourbot change: turn in place to face the path first, then let MPPI drive.
       # Since the turtlebot can't really reverse,it should never start a path facing the wrong way.
       plugin: "nav2_rotation_shim_controller::RotationShimController"
       primary_controller: "nav2_mppi_controller::MPPIController"
@@ -62,7 +62,7 @@ controller_server:
       vy_std: 0.2
       wz_std: 0.4
       vx_max: 0.5
-      # p2_robot change: was -0.35. 0.0 makes it stop driving backwards.
+      # tourbot change: was -0.35. 0.0 makes it stop driving backwards.
       vx_min: 0.0
       vy_max: 0.5
       wz_max: 1.9
@@ -143,7 +143,7 @@ local_costmap:
       publish_frequency: 2.0
       global_frame: odom
       robot_base_frame: base_link
-      # p2_robot change: pad the robot outline by 5 cm so gaps between chair legs look closed
+      # tourbot change: pad the robot outline by 5 cm so gaps between chair legs look closed
       footprint_padding: 0.05
       rolling_window: true
       width: 3
@@ -157,7 +157,7 @@ local_costmap:
                   [-0.134,  0.134],
                   [ 0.000,  0.189],
                   [ 0.134,  0.134]]"
-      # p2_robot change: was ["static_layer", "voxel_layer", "inflation_layer"].
+      # tourbot change: was ["static_layer", "voxel_layer", "inflation_layer"].
       # Without the static map here, a wrong AMCL guess can't put fake walls on top of the
       # robot and block turns. Real obstacles still come from the lidar.
       plugins: ["obstacle_layer", "inflation_layer"]
@@ -165,7 +165,7 @@ local_costmap:
         plugin: "nav2_costmap_2d::InflationLayer"
         cost_scaling_factor: 4.0
         inflation_radius: 0.45
-      # p2_robot change: a flat (2D) obstacle layer instead of the 3D voxel layer. The robot's
+      # tourbot change: a flat (2D) obstacle layer instead of the 3D voxel layer. The robot's
       # odometry height drifts a little below 0, and the voxel layer then can't clear old obstacles.
       obstacle_layer:
         plugin: "nav2_costmap_2d::ObstacleLayer"
@@ -173,7 +173,7 @@ local_costmap:
         observation_sources: scan
         scan:
           topic: scan
-          # p2_robot change: lidar points below min_obstacle_height (default 0.0) are thrown away,
+          # tourbot change: lidar points below min_obstacle_height (default 0.0) are thrown away,
           # and the odometry height drifts a little below 0. It's why we kept getting the out of bounds spam in the
           # terminal log.
           min_obstacle_height: -1.0
@@ -198,7 +198,7 @@ global_costmap:
       publish_frequency: 1.0
       global_frame: map
       robot_base_frame: base_link
-      # p2_robot change: pad the robot outline by 5 cm so gaps between chair legs look closed
+      # tourbot change: pad the robot outline by 5 cm so gaps between chair legs look closed
       footprint_padding: 0.05
       footprint: "[[ 0.189,  0.000],
                   [ 0.134, -0.134],
@@ -217,7 +217,7 @@ global_costmap:
         observation_sources: scan
         scan:
           topic: scan
-          # p2_robot change: lidar points below min_obstacle_height (default 0.0) are thrown away,
+          # tourbot change: lidar points below min_obstacle_height (default 0.0) are thrown away,
           # and the odometry height drifts a little below 0. It's why we kept getting the out of bounds spam in the
           min_obstacle_height: -1.0
           max_obstacle_height: 2.0
@@ -319,7 +319,7 @@ collision_monitor:
     base_frame_id: "base_link"
     odom_frame_id: "odom"
     cmd_vel_in_topic: "cmd_vel_smoothed"
-    # p2_robot change: was "cmd_vel". Nav2's final command now goes to the controller
+    # tourbot change: was "cmd_vel". Nav2's final command now goes to the controller
     # which now decides what goes to the motors on /cmd_vel.
     cmd_vel_out_topic: "cmd_vel_nav2"
     state_topic: "collision_monitor_state"

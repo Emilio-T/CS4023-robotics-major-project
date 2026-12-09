@@ -1,4 +1,4 @@
-# Copy of turtlebot4_navigation/config/localization.yaml (Jazzy) with p2_robot changes marked.
+# Copy of turtlebot4_navigation/config/localization.yaml (Jazzy) with tourbot changes marked.
 amcl:
   ros__parameters:
     alpha1: 0.2
@@ -18,7 +18,7 @@ amcl:
     laser_min_range: -1.0
     laser_model_type: "likelihood_field"
     max_beams: 60
-    # p2_robot change: was 2000. More particles cover the map better when the robot
+    # tourbot change: was 2000. More particles cover the map better when the robot
     # has no idea where it is. AMCL drops back toward min_particles once it settles.
     max_particles: 10000
     min_particles: 500

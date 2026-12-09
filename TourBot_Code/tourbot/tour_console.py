@@ -22,7 +22,7 @@ from sensor_msgs.msg import CameraInfo, CompressedImage, LaserScan
 from std_srvs.srv import Empty
 from tf2_ros import Buffer, TransformException, TransformListener
 
-from p2_robot import tags
+from tourbot import tags
 
 # OAK-D camera topics
 IMAGE_TOPIC = '/oakd/rgb/preview/image_raw/compressed'
@@ -318,7 +318,7 @@ class TourRobot(BasicNavigator):
     def localize(self):
         if not self.tag_poses:
             raise RuntimeError('No tag poses in tour_stops.yaml. '
-                               'Run "ros2 run p2_robot tour_console record" first.')
+                               'Run "ros2 run tourbot tour_console record" first.')
         # Turn in place looking for a tag. If none, drive somewhere else and try again.
         for trip in range(6):
             if self.turn_and_look():
@@ -432,7 +432,7 @@ def start_launch(package, filename, log, args=None):
 
 
 def main():
-    folder = Path(get_package_share_directory('p2_robot'))
+    folder = Path(get_package_share_directory('tourbot'))
     with (folder / 'config' / 'tour_stops.yaml').open() as file:
         config = yaml.safe_load(file)
     if not config.get('marker_size'):
@@ -450,7 +450,7 @@ def main():
     with log_path.open('w') as log:
         try:
             print('Loading the B4 map and opening RViz...')
-            launches.append(start_launch('p2_robot', 'tour_localization.launch.py', log))
+            launches.append(start_launch('tourbot', 'tour_localization.launch.py', log))
             launches.append(start_launch('turtlebot4_viz', 'view_navigation.launch.py', log))
             robot.wait_until_active('/map_server')
             robot.wait_until_active('/amcl')
@@ -466,7 +466,7 @@ def main():
             # Our own Nav2 settings: no driving backwards, turn in place instead.
             nav2_params = folder / 'config' / 'nav2.yaml'
             if not nav2_params.exists():
-                raise RuntimeError(f'Missing {nav2_params}. Rebuild p2_robot.')
+                raise RuntimeError(f'Missing {nav2_params}. Rebuild tourbot.')
             print(f'  Nav2 settings: {nav2_params}')
             # Nav2 sometimes gives up while starting when the network is slow.
             # If that happens, stop it and start it again (up to 3 tries).

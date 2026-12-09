@@ -7,7 +7,7 @@ from launch.launch_description_sources import PythonLaunchDescriptionSource
 
 
 def generate_launch_description():
-    pkg_p2 = get_package_share_directory('p2_robot')
+    pkg_p2 = get_package_share_directory('tourbot')
     pkg_tb4 = get_package_share_directory('turtlebot4_gz_bringup')
 
     simulation = IncludeLaunchDescription(
