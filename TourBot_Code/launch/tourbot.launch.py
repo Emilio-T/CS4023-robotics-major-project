@@ -124,7 +124,7 @@ def launch_setup(context):
              output='screen', condition=IfCondition(LaunchConfiguration('controller'))),
     ]
 
-    # 5. Tour manager (one-shot for now; becomes a long-running node with the UI)
+    # 5. Tour manager 
     tour_args = LaunchConfiguration('tour_args').perform(context).strip()
     if tour_args:
         tour_manager = ExecuteProcess(
